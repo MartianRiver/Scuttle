@@ -5,6 +5,7 @@ import type { Bot } from "mineflayer";
 import type { Block } from "prismarine-block";
 import { goals } from "mineflayer-pathfinder";
 import { Vec3 } from "vec3";
+import { withTail } from "../api/events";
 import { setBase, type BaseRecord } from "../lib/base";
 import { dig, pickUp } from "../lib/collect";
 import { GateRefusal, nameAtOf, taskErrorOf, worldOf } from "../lib/gate";
@@ -19,7 +20,7 @@ import { isOverworld } from "../senses/observe";
 import { TaskError } from "./fail";
 import { missingTool } from "./harvest";
 import type { MineCtx } from "./mine";
-import { cardinalOfYaw, planPut, putWords, PUT_REACH, type Spot, type Where } from "./put-plan";
+import { cardinalOfYaw, planPut, putWords, PUT_REACH, roomWords, type Spot, type Where } from "./put-plan";
 import { noteRefused, reverted } from "./refused";
 import { walkWithin } from "./walk";
 
@@ -215,7 +216,11 @@ export async function makeBase(bot: Bot, ctx: MineCtx): Promise<{ detail: string
   const table = ownNear(bot, (n) => n === "crafting_table")[0];
   const chests = ownNear(bot, (n) => n === "chest");
   const missing = [!bed && "a bed", !table && "a crafting table", chests.length === 0 && "a chest"].filter(Boolean);
-  if (missing.length > 0) throw new TaskError("not_ready", `it needs its own ${missing.join(" and ")} set down within a few blocks of here`);
+  if (missing.length > 0) {
+    const room = roomWords(!bed ? "white_bed" : !table ? "crafting_table" : "chest", viewOf(bot));
+    const where = room ? `clear ground is ${room}` : "no clear ground near here";
+    throw new TaskError("not_ready", withTail(`it needs its own ${missing.join(" and ")} set down within a few blocks`, where));
+  }
   if (reverted.covers(feet)) throw new TaskError("protected", "this is a place where its digs were undone");
   const op: Op = { kind: "dig", pos: feet, job: "make_base" };
   const world = worldOf(bot, op);

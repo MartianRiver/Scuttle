@@ -3,6 +3,7 @@
 // gate's verdict on a candidate comes in as `vet`, which is how a refused cell makes the next one get tried.
 import type { Pos } from "../lib/block-rules";
 import { isReplaceable, isSapling, SAPLING_GROUND, SAPLING_LIGHT } from "../lib/policy";
+import { direction, distanceBand } from "./place";
 
 export type Where = { kind: "here" } | { kind: "ahead" } | { kind: "wall" } | { kind: "on"; target: Pos };
 
@@ -102,6 +103,33 @@ function candidates(item: string, where: Where, v: PutView): Candidate[] {
   }
 }
 
+// Where there is ground to set `item` down, from the body outward: a free cell with a floor under it (a bed also needs a
+// free, floored cell beside it, a chest no chest next to it). `reachable` is how far counts as beside the body. Returns
+// the words, "right here" or a band and a compass point, or null when nothing within `radius` will do.
+export const ROOM_RADIUS = 14;
+export function roomWords(item: string, v: PutView, radius = ROOM_RADIUS): string | null {
+  const ok = (c: Pos): boolean => {
+    if (!free(v, c) || !v.solid(down(c)) || same(c, v.feet) || same(c, up(v.feet))) return false;
+    if (item === "chest" && nextToChest(v, c)) return false;
+    if (!isBed(item)) return true;
+    return SIDES.some((d) => {
+      const h = add(c, d);
+      return free(v, h) && v.solid(down(h));
+    });
+  };
+  for (let r = 1; r <= radius; r++) {
+    for (let dx = -r; dx <= r; dx++) {
+      for (let dz = -r; dz <= r; dz++) {
+        if (Math.max(Math.abs(dx), Math.abs(dz)) !== r) continue; // the ring only
+        for (const dy of [0, 1, -1]) {
+          if (ok({ x: v.feet.x + dx, y: v.feet.y + dy, z: v.feet.z + dz })) return r <= 2 ? "right here, a step off" : `${distanceBand(Math.hypot(dx, dz))} to the ${direction(dx, dz)}`;
+        }
+      }
+    }
+  }
+  return null;
+}
+
 const WORDS: Record<Where["kind"], string> = { here: "beside it", ahead: "ahead of it", wall: "on the wall", on: "on top of it" };
 
 export function planPut(item: string, where: Where, v: PutView, vet: (cell: Pos, against: Pos) => string | null = () => null): Plan {
@@ -111,9 +139,14 @@ export function planPut(item: string, where: Where, v: PutView, vet: (cell: Pos,
   let any = false;
   let badGround = false;
   let dark = false;
+  const blockers = new Set<string>(); // what stands in the cells it tried, in words
   for (const c of candidates(item, where, v)) {
     if (same(c.cell, v.feet) || same(c.cell, up(v.feet))) continue; // the body's own column
-    if (!free(v, c.cell) || !v.solid(c.ref)) continue;
+    if (!free(v, c.cell) || !v.solid(c.ref)) {
+      const n = v.nameAt(c.cell);
+      if (n !== null) blockers.add(!isReplaceable(n) || v.occupied(c.cell) ? (v.occupied(c.cell) ? "something standing there" : itemWords(n)) : "no floor");
+      continue;
+    }
     if (item === "chest" && nextToChest(v, c.cell)) continue; // two chests side by side are one double chest
     if (isSapling(item)) {
       // a bad ground or a dark cell ends as no_room: the server would put it back, and that reads as a refused place
@@ -147,5 +180,10 @@ export function planPut(item: string, where: Where, v: PutView, vet: (cell: Pos,
   if (far && !any) return { ok: false, reason: "too_far", detail: "that is too far to reach from here" };
   if (dark && !far) return { ok: false, reason: "no_room", detail: "it is too dark there for a sapling to grow" };
   if (badGround && !far) return { ok: false, reason: "no_room", detail: "a sapling only goes in grass or dirt, and there is none free there" };
-  return { ok: false, reason: "no_room", detail: where.kind === "wall" ? "no wall within reach to put it on" : where.kind === "on" ? "nothing free on top of that" : "no free ground there to set it on" };
+  if (where.kind === "wall") return { ok: false, reason: "no_room", detail: "no wall within reach to put it on" };
+  if (where.kind === "on") return { ok: false, reason: "no_room", detail: "nothing free on top of that" };
+  const room = roomWords(item, v);
+  const around = room ? `nearest clear ground is ${room}` : "no clear ground for a good way around";
+  const why = blockers.size > 0 ? ` (${[...blockers].slice(0, 2).join(", ")})` : isBed(item) ? " (a bed needs two free cells)" : "";
+  return { ok: false, reason: "no_room", detail: `no free ground there${why}; ${around}` };
 }

@@ -403,3 +403,20 @@ test("withoutStaleProgress: a long task cannot crowd the events that matter out 
   assert.deepEqual(kept.map((x) => x.seq), [3, 4, 5, 6]);
   assert.deepEqual(withoutStaleProgress([]), []);
 });
+
+test("act: through_night and the death handle go on the wire, and a night refusal explains the override", async () => {
+  await withBody(async (fake, client) => {
+    await call(client, "act", { action: "task", task: "get_wood", through_night: true, rationale: "r" });
+    assert.equal(fake.intents[0].through_night, true);
+    await call(client, "act", { action: "collect", handle: "death", rationale: "r" });
+    assert.equal(fake.intents[1].handle, "death");
+    await call(client, "act", { action: "go_to", handle: "death", rationale: "r" });
+    assert.equal(fake.intents[2].handle, "death");
+    const bad = await call(client, "act", { action: "tunnel", through_night: true, rationale: "r" });
+    assert.equal(bad.accepted, false);
+    fake.reply = (m) => ({ type: "rejected", id: m.id, reason: "night" });
+    const night = await call(client, "act", { action: "explore", dir: "north", rationale: "r" });
+    assert.equal(night.reason, "night");
+    assert.ok(String(night.hint).includes("through_night"));
+  });
+});

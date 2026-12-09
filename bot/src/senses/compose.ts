@@ -45,7 +45,7 @@ export interface RawSense {
   standing?: Standing; // what it stands in, when not plain ground
   stone?: Offset; // the nearest natural stone it may dig, in view
   refused: Array<{ dx: number; dz: number; r: number }>; // places the server undid its digs, nearest first
-  places: Array<{ name: string; leads?: "up" | "down"; yours?: boolean } & Offset> | null; // null away from the overworld; `leads` is the dug stair's
+  places: Array<{ name: string; leads?: "up" | "down"; yours?: boolean; note?: string } & Offset> | null; // null away from the overworld; `leads` is the dug stair's
 }
 
 export interface Observation {
@@ -140,7 +140,7 @@ export function compose(raw: RawSense, max = OBSERVATION_MAX_CHARS): Observation
       blocks: l.blocks,
       ...(raw.stone && { stone: placeWords(raw.stone) }),
       ...(raw.places && {
-        places: Object.fromEntries(raw.places.map((p) => [p.name, p.leads ? `${placeWords(p)}, the stair you dug, ${p.leads}` : p.yours ? `your base, ${placeWords(p)}` : placeWords(p)])),
+        places: Object.fromEntries(raw.places.map((p) => [p.name, p.leads ? `${placeWords(p)}, the stair you dug, ${p.leads}` : p.yours ? `your base, ${placeWords(p)}` : p.note ? `where it died, ${placeWords(p)}, ${p.note}` : placeWords(p)])),
       }),
       ...(l.refused.length > 0 && { refused: l.refused }),
       ...(Object.keys(trimmed).length > 0 && { more: { ...trimmed } }),
