@@ -14,7 +14,7 @@ import { journal } from "../lib/journal";
 import { logger } from "../lib/logger";
 import { placeBlock } from "../lib/place-block";
 import { cellLight } from "../lib/light";
-import { check, handsPlaceable, madeNear, type Op } from "../lib/policy";
+import { check, CROPS, handsPlaceable, madeNear, type Op } from "../lib/policy";
 import { setStatus } from "../lib/status";
 import { isOverworld } from "../senses/observe";
 import { TaskError } from "./fail";
@@ -136,6 +136,8 @@ export async function pickUpBlock(bot: Bot, ctx: MineCtx, at: Vec3, job = "pick_
   const block = bot.blockAt(at);
   if (!block) throw new TaskError("stale_handle", "that block is gone");
   if (!journal.ownAt(at, block.name)) throw new TaskError("not_yours", "it only picks up what it set down itself");
+  // farmland and crops are its own too (use journals them), but break into dirt and seeds, not themselves
+  if (block.name === "farmland" || CROPS.includes(block.name)) throw new TaskError("not_allowed", "it does not pick farm blocks up, they are harvested");
   const need = missingTool(bot, block.name);
   if (need) throw new TaskError("no_tool", `it needs ${need} to take that up`);
 

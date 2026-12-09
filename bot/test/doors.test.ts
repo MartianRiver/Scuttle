@@ -23,7 +23,7 @@ test("bot.dig( is in lib/collect.ts only", () => {
 });
 
 test("block placing is in lib/place-block.ts only", () => {
-  assert.deepEqual(where(/_placeBlockWithOptions|\.placeBlock\(|\.placeEntity\(|\.activateBlock\(|\.useOn\(/), ["lib/place-block.ts"]);
+  assert.deepEqual(where(/_placeBlockWithOptions|\.placeBlock\(|\.placeEntity\(|\.useOn\(/), ["lib/place-block.ts"]);
 });
 
 test("bot.chat( is in lib/speech.ts only, and nothing whispers", () => {
@@ -65,6 +65,20 @@ test("the journal is written only through the gate: record( is called in lib/gat
   assert.deepEqual(where(/\brecord\(/), ["lib/gate.ts", "lib/journal.ts"]);
 });
 
-test("using an item on a mob is in behaviors/shear.ts only", () => {
-  assert.deepEqual(where(/\.activateEntity(At)?\(/), ["behaviors/shear.ts"]);
+test("using an item on a block or a mob (a hoe, seeds, shears, food) is in lib/use-door.ts only", () => {
+  assert.deepEqual(where(/\.activateEntity(At)?\(|\.activateBlock\(/), ["lib/use-door.ts"]);
+});
+
+test("the use door asks the policy for a block and the animal rule for a mob, and journals through the gate", () => {
+  const text = sources.find((s) => s.file === "lib/use-door.ts")?.text ?? "";
+  assert.match(text, /check\(op, worldOf\(/);
+  assert.match(text, /refusalFor\(/);
+  assert.match(text, /done\(op,/);
+});
+
+test("bot.attack( is in guard, defence and hunt only, and hunt asks the animal rule before every swing", () => {
+  assert.deepEqual(where(/\bbot\.attack\(/), ["behaviors/defence.ts", "behaviors/guard.ts", "behaviors/hunt.ts"]);
+  const text = sources.find((s) => s.file === "behaviors/hunt.ts")?.text ?? "";
+  assert.match(text, /huntRefusal\(/);
+  assert.ok(text.indexOf("mayHunt(bot, now)") < text.indexOf("bot.attack(now)"));
 });

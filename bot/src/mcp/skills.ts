@@ -30,11 +30,12 @@ export interface ActArgs {
   chest?: string;
   job?: string;
   what?: string;
+  fuel?: string;
 }
 
 // where each act argument goes on the wire
 const WIRE: Record<keyof ActArgs, string> = {
-  player: "player", item: "item", count: "count", task: "name", handle: "handle", near: "near", dir: "dir", far: "far", to: "to", length: "length", through: "through", through_night: "through_night", torches: "torches", radius: "radius", x: "x", y: "y", z: "z", where: "where", chest: "chest", job: "job", what: "what",
+  player: "player", item: "item", count: "count", task: "name", handle: "handle", near: "near", dir: "dir", far: "far", to: "to", length: "length", through: "through", through_night: "through_night", torches: "torches", radius: "radius", x: "x", y: "y", z: "z", where: "where", chest: "chest", job: "job", what: "what", fuel: "fuel",
 };
 
 export interface ActionDef {
@@ -154,6 +155,27 @@ export const ACTIONS: Record<string, ActionDef> = {
     rejects: [...ACT_REJECTS, "stale_handle", "not_enabled"],
     ends: "task_finished with got= the wool, e.g. white_wool:2; task_failed none_held (no shears: craft them), not_allowed (not a sheep), refused (a lamb, or the server would not let it shear there), no_wool (already shorn), stale_handle (the sheep went away), stuck (could not reach it or pick the wool up), interrupted, died, disconnected. Like a task: busy while anything runs. not_enabled: placing is switched off in this world.",
   },
+  use: {
+    does: "Right-click with an item, as a player does. Aim it with a handle (a block or an animal from observe) or with where: ahead (the ground in front of it, the way it faces after a walk) or here (the ground under its feet). item (default: what it holds) is equipped first. A hoe on grass_block or dirt makes farmland (small grass over it is cleared first; not under a roof, a plant or anything standing there). Seeds (wheat_seeds, beetroot_seeds, melon_seeds, pumpkin_seeds), a carrot or a potato on farmland plant that crop, in farmland it made itself. bone_meal on a crop it planted grows it. Shears on a sheep are the same as shear. Wheat, carrots, potatoes, beetroot or seeds on the animal that takes them feed it (two fed animals breed). Everything else is not_allowed: it never uses a bucket, flint and steel or anything that spills, burns or spawns. It never works ground a player built near or fenced in (grass or dirt with something made within a few blocks, or inside a pen, field or building), a player's farmland or crops, or an animal with a name tag, on a lead, tamed or standing in a pen. Tilling and planting count against the same day's cap of changed blocks as place.",
+    required: [],
+    optional: ["handle", "where", "item"],
+    rejects: [...ACT_REJECTS, "stale_handle", "unknown_item", "not_enabled"],
+    ends: "task_finished with detail= (tilled the ground into farmland, planted wheat, fed a cow); task_failed none_held (the item is not in the pack), not_allowed (not on its list: the wrong item for that block, or not an animal that takes it), no_room (something over the ground, or already in it), refused (a player built near, a pen, a name tag, a lead, a player's farm; detail says which), protected (the server undid it, or digs were undone there), stale_handle, stuck (the server would not do it, or the animal would not take it), no_wool (a shorn sheep), interrupted, died, disconnected. Like a task: busy while anything runs. Give a handle or where, never both. not_enabled: placing is switched off in this world.",
+  },
+  hunt: {
+    does: "Kill a farm animal and take what it drops. handle is a cow, pig, sheep, chicken, rabbit or mooshroom from observe (e4kq). It walks to it, takes the best weapon in its pack (bare hands without one), swings until it is dead and picks up the meat, leather, wool and feathers. One animal a call. It never touches an animal that is young, has a name tag, is on a lead, is tamed or stands in a pen or building a player made (a made block within about four blocks on two sides, a roof over it, or made ground under it); it cannot see a pen made of natural blocks, water or leaves, so keep clear of animals near anyone's farm. Raw meat then goes in a furnace: smelt beef.",
+    required: ["handle"],
+    optional: [],
+    rejects: [...ACT_REJECTS, "stale_handle", "not_enabled"],
+    ends: "task_finished with got= what dropped (e.g. beef:2, leather:1) and detail=; task_failed not_allowed (not a farm animal it hunts), refused (young, named, on a lead, tamed or penned; detail says which), stale_handle (it went away), stuck (could not reach it or kill it in time), interrupted, died, disconnected. Like a task: busy while anything runs. not_enabled: placing is switched off in this world.",
+  },
+  smelt: {
+    does: "Cook or smelt something in a furnace with fuel from its pack, and take the result. item is what goes in: beef, porkchop, mutton, chicken, rabbit, cod, salmon (cooked), potato (baked), kelp (dried), raw_iron, raw_copper, raw_gold (ingots), sand (glass), cobblestone (stone), clay_ball (brick), a log (charcoal) and the rest of what a furnace does; an item that is itself a furnace result is answered with what to give instead. count (default all it holds, at most 64) runs in one go; a full stack of 64 takes about 11 minutes, so ask for what you need. fuel (default the first it holds of charcoal, coal, planks, logs) is only ever coal, charcoal, planks or a plain log: one coal cooks 8 items, a plank 1.5, a log 1.5. It uses the mine landing's furnace when it is working in the mine, else a furnace of its own at the base; with a furnace in its pack and none near it sets one down where it stands and takes it back after (needs placing on and a pickaxe). A furnace holding anything else is left alone. It never melts its own tools or armour.",
+    required: ["item"],
+    optional: ["count", "fuel"],
+    rejects: [...ACT_REJECTS, "unknown_item"],
+    ends: "task_finished with got= the cooked item (e.g. cooked_beef:6) and detail=; task_failed none_held (it holds none of the item), no_recipe (a furnace does not cook that; detail says what makes it), refused (it will not melt its gear down, or a fuel it does not burn), no_fuel (not enough of that fuel for this many), no_tool (a furnace set down in the field needs a pickaxe to take up), smelt_failed (no furnace it may use, or nothing came out), stuck, interrupted, died, disconnected. Like a task: busy while anything runs.",
+  },
   make_base: {
     does: "Make where it stands its base: home for everything it does from now on (get_wood, get_stone and get_iron walk back to its table, chest and furnace here; it sleeps in its bed here; the leash for explore is measured from here; observe shows it as home, your base). It needs its own bed, crafting table and a chest set down (place) within a few blocks of where it stands, and refuses on a place where the server undid its work or beside what a player built. A furnace of its own near them is added. It keeps the base across restarts. Without making one, home stays the fixed place it began at.",
     required: [],
@@ -250,7 +272,7 @@ export const REJECTS: Record<string, string> = {
   not_in_game: "the body is not connected to the game server",
   unknown_item: "the game has no item by that name (lowercase_with_underscores, no namespace, like oak_planks)",
   none_held: "it does not carry that item",
-  not_enabled: "placing is switched off in this world: place, pick_up, make_base, shear, make_mine and undo are not taken here",
+  not_enabled: "placing is switched off in this world: place, pick_up, make_base, shear, use, hunt, make_mine and undo are not taken here",
   no_torches: "torches: true was asked and it carries none; craft or take some (a torch is coal or charcoal on a stick), or leave torches off",
   night: "it is dusk or night and this job works in the open: go home and sleep (go_to bed, or just wait idle: it goes to bed by itself), work underground, or pass through_night: true to do it anyway. Jobs that began in daylight end at dusk as task_finished with a detail saying so (see skills: dusk)",
   too_far: "the end point would be more than 160 blocks from home",
@@ -331,6 +353,10 @@ export function buildIntent(action: string, args: ActArgs): Built {
     if (args.handle !== undefined && point > 0) return { ok: false, detail: "go_to takes a handle or x, y and z, not both" };
     if (args.handle === undefined && point !== 3) return { ok: false, detail: "go_to needs a handle, or all of x, y and z" };
     if (point === 3 && ![args.x, args.y, args.z].every((v) => Number.isInteger(v))) return { ok: false, detail: "go_to x, y and z are whole numbers" };
+  }
+  if (action === "use") {
+    if ((args.handle === undefined) === (args.where === undefined)) return { ok: false, detail: "use takes a handle or where (ahead or here), not both and not neither" };
+    if (args.where !== undefined && args.where !== "ahead" && args.where !== "here") return { ok: false, detail: "use where is ahead or here" };
   }
   if (action === "dig_shaft" && !Number.isInteger(args.to)) return { ok: false, detail: "dig_shaft to is a y as a whole number" };
   if (action === "ensure") {

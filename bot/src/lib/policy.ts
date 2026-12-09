@@ -2,6 +2,7 @@
 // caller reads (names, zones, grants); gate.ts is the live adapter and the doors in collect.ts, movement.ts and
 // place-block.ts call it again at the moment of the change. The first refusal wins, in this order: unknown,
 // physical, provenance, made radius, zones, then what only a place has to pass.
+import { enclosureAt } from "./enclosure";
 import {
   fallingWhy,
   isFalling,
@@ -15,12 +16,15 @@ import {
   type Pos,
 } from "./block-rules";
 
-export type Kind = "dig" | "place";
+export type Kind = "dig" | "place" | "use";
+// what an item used on a block does: tills the ground, puts a crop in farmland, or feeds a crop bone meal
+export type UseKind = "till" | "plant" | "bonemeal";
 export type Op = {
   kind: Kind;
   pos: Pos; // the cell that changes: the block dug, or the cell filled
   block?: string; // place: what goes there
-  against?: Pos; // place: the solid block it is set against
+  against?: Pos; // place: the solid block it is set against; use plant: the farmland
+  use?: UseKind; // kind "use": pos is the cell that changes (the ground tilled, the crop planted or fed), block the item in hand
   job: string;
   player?: string; // UUID of the player the job is for; a grant only serves its own player
 };
@@ -150,6 +154,58 @@ function checkSapling(op: Op, world: World): Verdict | null {
   return null;
 }
 
+// ---- using an item on a block: the hoe, seeds and bone meal ----
+
+// the ground a hoe turns to farmland (a dirt path is a player's work, so it is not here); what goes in farmland, by item
+export const TILLABLE = ["grass_block", "dirt"] as const;
+export const CROP_OF: Readonly<Record<string, string>> = {
+  wheat_seeds: "wheat",
+  beetroot_seeds: "beetroots",
+  melon_seeds: "melon_stem",
+  pumpkin_seeds: "pumpkin_stem",
+  carrot: "carrots",
+  potato: "potatoes",
+};
+export const CROPS: readonly string[] = Object.values(CROP_OF);
+export const isHoe = (name: string): boolean => /_hoe$/.test(name);
+// a pen or a fenced field is looked for this far from the ground it would till
+export const FIELD_REACH = 8;
+
+// A hoe goes on natural grass or dirt a player has not built near or fenced in; seeds go only in farmland the body made
+// itself (a player's farm is hands-off, and so are its crops); bone meal only on a crop it planted. Own blocks are the
+// journal's word, so these hold across a restart.
+function checkUse(op: Op, world: World): Verdict {
+  const here = world.nameAt(op.pos);
+  const granted = (p: Pos): boolean => world.granted?.(p, op) === true;
+  if (here === null || (op.against && world.nameAt(op.against) === null)) return no("unknown", WORDS.unknown);
+  const own = (p: Pos): boolean => world.isOwn?.(p, world.nameAt(p) ?? "") ?? false;
+
+  if (op.use === "till") {
+    if (!(TILLABLE as readonly string[]).includes(here) || !isHoe(op.block ?? "")) return no("not_allowed", "a hoe only turns grass or dirt to farmland");
+    const above = world.nameAt({ x: op.pos.x, y: op.pos.y + 1, z: op.pos.z });
+    if (above === null) return no("unknown", WORDS.unknown);
+    if (!/^(air|cave_air|void_air)$/.test(above)) return no("not_allowed", "something grows or stands on it");
+    if (!granted(op.pos)) {
+      if (madeNear(op.pos, world, (p) => granted(p) || own(p))) return no("player_built", WORDS.made);
+      const field = enclosureAt({ x: op.pos.x, y: op.pos.y + 1, z: op.pos.z }, world.nameAt, (p, n) => world.isOwn?.(p, n) ?? false, FIELD_REACH);
+      if (field.enclosed) return no("player_built", "it stands in a field or a building a player made");
+      if ((world.zonesAt?.(op.pos).length ?? 0) > 0) return no("protected", WORDS.zone);
+    }
+  } else if (op.use === "plant") {
+    if (CROP_OF[op.block ?? ""] === undefined) return no("not_allowed", "it does not plant that");
+    if (!op.against || world.nameAt(op.against) !== "farmland") return no("not_allowed", "seeds only go in farmland");
+    if (!own(op.against) && !granted(op.against)) return no("player_built", "that farmland is a player's");
+    if (!/^(air|cave_air|void_air)$/.test(here)) return no("not_allowed", "something is already growing there");
+    if (world.occupied?.(op.pos)) return no("not_allowed", "someone is standing there");
+  } else if (op.use === "bonemeal") {
+    if (op.block !== "bone_meal" || !CROPS.includes(here)) return no("not_allowed", "bone meal only goes on a crop");
+    if (!own(op.pos) && !granted(op.pos)) return no("player_built", "that crop is a player's");
+  } else return no("not_allowed", "it does not use that there");
+
+  if (op.use !== "bonemeal" && world.budgetLeft && !world.budgetLeft(op.job)) return no("not_allowed", "it has changed enough blocks for now");
+  return ok;
+}
+
 // Made radius, liquid and falling are about what breaking takes apart; a block set down can't, and the stair's own
 // fill would otherwise refuse against the cobblestone it laid before. The hands (`strict`) set blocks down among
 // things players built, which is as bad as digging them, so for them the radius and the kept zones count.
@@ -175,7 +231,7 @@ function checkPlace(op: Op, world: World, opts: CheckOpts): Verdict {
 }
 
 export function check(op: Op, world: World, opts: CheckOpts = {}): Verdict {
-  return op.kind === "dig" ? checkDig(op, world, opts) : checkPlace(op, world, opts);
+  return op.kind === "dig" ? checkDig(op, world, opts) : op.kind === "use" ? checkUse(op, world) : checkPlace(op, world, opts);
 }
 
 // ---- grants: a player asks for help with something, for a while, in a box ----

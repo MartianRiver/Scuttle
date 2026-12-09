@@ -44,6 +44,9 @@ export type Intent =
   | { intent: "pick_up"; handle: string }
   | { intent: "make_base" }
   | { intent: "shear"; handle: string }
+  | { intent: "use"; handle?: string; where?: "ahead" | "here"; item?: string }
+  | { intent: "hunt"; handle: string }
+  | { intent: "smelt"; item: string; count?: number; fuel?: string }
   | { intent: "dig_shaft"; to: number; torches?: boolean }
   | { intent: "make_mine" }
   | { intent: "ensure"; what: EnsureWhat; count?: number }
@@ -62,11 +65,11 @@ export type Intent =
 // the actions that run like a task: one at a time, with task events
 export type ActionIntent = Extract<
   Intent,
-  { intent: "craft" | "collect" | "store" | "take" | "explore" | "dig_down" | "tunnel" | "climb_up" | "clear_trees" | "place" | "pick_up" | "make_base" | "shear" | "dig_shaft" | "make_mine" | "ensure" | "undo" }
+  { intent: "craft" | "collect" | "store" | "take" | "explore" | "dig_down" | "tunnel" | "climb_up" | "clear_trees" | "place" | "pick_up" | "make_base" | "shear" | "use" | "hunt" | "smelt" | "dig_shaft" | "make_mine" | "ensure" | "undo" }
 >;
-export const ACTION_INTENTS = ["craft", "collect", "store", "take", "explore", "dig_down", "tunnel", "climb_up", "clear_trees", "place", "pick_up", "make_base", "shear", "dig_shaft", "make_mine", "ensure", "undo"] as const;
+export const ACTION_INTENTS = ["craft", "collect", "store", "take", "explore", "dig_down", "tunnel", "climb_up", "clear_trees", "place", "pick_up", "make_base", "shear", "use", "hunt", "smelt", "dig_shaft", "make_mine", "ensure", "undo"] as const;
 // the intents that change the world with the hands; off unless the body's placement switch is on
-export const PLACING_INTENTS = ["place", "pick_up", "make_base", "shear", "make_mine", "undo"] as const;
+export const PLACING_INTENTS = ["place", "pick_up", "make_base", "shear", "use", "hunt", "make_mine", "undo"] as const;
 
 // where a `place` goes, in words: never a position
 export const WHERE_SHAPE = /^(?:here|ahead|wall|on (?:b[0-9]{1,9}[a-z]{2}|table|stash|furnace|bed))$/;
@@ -77,6 +80,7 @@ export type ClientMsg =
 
 export type Parsed = { ok: true; msg: ClientMsg } | { ok: false; id?: string };
 
+const USE_HANDLE = /^[eb][0-9]{1,9}[a-z]{2}$/;
 const PLAYER = /^[A-Za-z0-9_.]{1,17}$/;
 const ITEM = /^[a-z_]{1,48}$/;
 
@@ -158,6 +162,24 @@ export function parseFrame(raw: string): Parsed {
     case "shear":
       if (!onlyKeys(m, ["type", "id", "intent", "handle"])) return bad;
       if (typeof m.handle !== "string" || !ENTITY_SHAPE.test(m.handle)) return bad;
+      return { ok: true, msg: m as ClientMsg };
+    case "hunt":
+      if (!onlyKeys(m, ["type", "id", "intent", "handle"])) return bad;
+      if (typeof m.handle !== "string" || !ENTITY_SHAPE.test(m.handle)) return bad;
+      return { ok: true, msg: m as ClientMsg };
+    case "use": {
+      if (!onlyKeys(m, ["type", "id", "intent", "handle", "where", "item"])) return bad;
+      // a handle or a word for the ground in front of it or under it, never both and never neither
+      if ((m.handle === undefined) === (m.where === undefined)) return bad;
+      if (m.handle !== undefined && (typeof m.handle !== "string" || !USE_HANDLE.test(m.handle))) return bad;
+      if (m.where !== undefined && m.where !== "ahead" && m.where !== "here") return bad;
+      if (m.item !== undefined && (typeof m.item !== "string" || !ITEM.test(m.item))) return bad;
+      return { ok: true, msg: m as ClientMsg };
+    }
+    case "smelt":
+      if (!onlyKeys(m, ["type", "id", "intent", "item", "count", "fuel"])) return bad;
+      if (typeof m.item !== "string" || !ITEM.test(m.item) || !countIn(m.count, 64)) return bad;
+      if (m.fuel !== undefined && (typeof m.fuel !== "string" || !ITEM.test(m.fuel))) return bad;
       return { ok: true, msg: m as ClientMsg };
     case "pick_up":
       if (!onlyKeys(m, ["type", "id", "intent", "handle"])) return bad;
