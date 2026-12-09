@@ -42,6 +42,7 @@ export const POLICY = {
   maxMeleeArmoured: 3,
   armouredAt: 10, // armour points
   chase: 8, // blocks: a target further off is waited for, a ranged one is run from
+  standoffChase: 20, // a pillager shoots from about 15 blocks (measured 2026-11-26) and holds there: running only feeds its crossbow
   reach: 3, // attack reach, from the eyes
   cooldownJitter: 0.15, // each swing waits the full cooldown plus up to this much of it
   sweepClear: 2.5, // blocks from the target a bystander must be before a sword swings
@@ -63,7 +64,13 @@ export const GUARD = {
 // mobs that walk up and hit: worth standing for
 const MELEE = new Set(["zombie", "husk", "drowned", "zombie_villager", "spider", "cave_spider", "silverfish", "endermite", "slime", "magma_cube"]);
 // shoot from range: closed on only one at a time
-const RANGED = new Set(["skeleton", "stray", "bogged"]);
+const RANGED = new Set(["skeleton", "stray", "bogged", "pillager"]);
+// ranged mobs that hold off and shoot, so the usual chase is too short for them
+const STANDOFF = new Set(["pillager"]);
+
+// how far off a target is still closed on (and how far from the run's anchor the chase may go)
+export const chaseFor = (name: string, guarding = false): number => (STANDOFF.has(name) ? POLICY.standoffChase : guarding ? GUARD.chase : POLICY.chase);
+export const leashFor = (name: string, guarding: boolean, leash: number, guardLeash: number): number => (STANDOFF.has(name) ? leash + 8 : guarding ? guardLeash : leash);
 // never attacked: hitting one brings the rest (they still count as a threat for running)
 const NEUTRAL = new Set(["enderman", "zombified_piglin", "piglin"]);
 // everything else hostile (creepers, blazes, witches, vindicators, wardens...) is run from
@@ -151,7 +158,7 @@ export function chooseStance(self: Fighter, threats: Mob[], fighting: boolean, w
   if (ranged.length > 0) {
     if (threats.length > 1) return { act: "flee", why: "a skeleton and company" };
     if (self.health < (fighting ? POLICY.retreatBelow : POLICY.rangedFrom)) return { act: "flee", why: "too hurt for a skeleton" };
-    if (dist(self, ranged[0]) > POLICY.chase) return { act: "flee", why: "skeleton out of reach" };
+    if (dist(self, ranged[0]) > chaseFor(ranged[0].name)) return { act: "flee", why: `${ranged[0].name} out of reach` };
     return { act: "fight", target: ranged[0] };
   }
   const most = self.armour >= POLICY.armouredAt ? POLICY.maxMeleeArmoured : POLICY.maxMelee;
@@ -182,6 +189,6 @@ export function guardTarget(self: Fighter, threats: Mob[], ward: Ward): Mob {
 // Cornered (the flee watchdog tripped: no way to run): hitting back beats standing there, so it fights plain melee mobs
 // whatever the odds; with a creeper, a skeleton or anything odd among the threats it lets go and the mind decides.
 export function corneredStance(self: Fighter, threats: Mob[]): Stance | null {
-  if (threats.length === 0 || threats.some((m) => !MELEE.has(m.name))) return null;
+  if (threats.length === 0 || threats.some((m) => !MELEE.has(m.name) && !STANDOFF.has(m.name))) return null;
   return { act: "fight", target: [...threats].sort((a, b) => dist(self, a) - dist(self, b))[0] };
 }

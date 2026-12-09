@@ -89,3 +89,29 @@ export function setBase(r: BaseRecord): void {
 
 // back to the home, in memory (tests); the file is the caller's to remove
 export const resetBase = (): void => apply(null);
+
+// What a made base names that is gone from the world, found by `nameAt` (null: not loaded, which never drops anything).
+// A furnace or chest that is gone is dropped from the base, and the file is rewritten in the same format; the bed and the
+// table are fixed fields of it, so a missing one is only reported (bedtime says `bed_missing`, a craft says `no_table`).
+// Returns what it found, in words, for the log.
+export function pruneBase(nameAt: (p: Pos) => string | null): string[] {
+  if (!base.made) return [];
+  const found: string[] = [];
+  const kept = (list: Vec3[], what: string, is: (name: string) => boolean): Vec3[] =>
+    list.filter((p) => {
+      const n = nameAt(p);
+      if (n === null || is(n)) return true;
+      found.push(`${what} gone, dropped`);
+      return false;
+    });
+  const furnaces = kept(base.furnaces, "a furnace", (n) => n === "furnace");
+  const chests = kept(base.stashChests, "a chest", (n) => n === "chest");
+  for (const [p, what, is] of [[base.bed[0], "the bed", (n: string) => n.endsWith("_bed")], [base.craftingTable, "the crafting table", (n: string) => n === "crafting_table"]] as const) {
+    const n = nameAt(p);
+    if (n !== null && !is(n)) found.push(`${what} is gone`);
+  }
+  if (furnaces.length !== base.furnaces.length || chests.length !== base.stashChests.length) {
+    setBase({ ...recordOf(base), furnaces: furnaces.map(plain), stashChests: chests.map(plain) });
+  }
+  return found;
+}

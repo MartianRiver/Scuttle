@@ -19,6 +19,8 @@ import { isFalling, startFall } from "./behaviors/fall";
 import { isInHazard, startSurvive } from "./behaviors/survive";
 import { watchHurt } from "./behaviors/hurt-watch";
 import { watchUpkeep } from "./behaviors/upkeep";
+import { watchDusk } from "./behaviors/dusk";
+import { watchBase } from "./lib/base-watch";
 import { startBedtime } from "./behaviors/bedtime";
 import { isGuardFighting, startGuard } from "./behaviors/guard";
 import { startBodyApi } from "./api";
@@ -94,6 +96,8 @@ bot.once("spawn", () => {
     startSurvival(bot, isTaskRunning, api.noFood, api.starving, api.reflex),
     watchHurt(bot, api.emit),
     watchUpkeep(bot, api.emit),
+    watchDusk(bot, api.emit),
+    watchBase(bot),
     startGuard(bot, api.reflex),
     startDefence(bot, api.interrupt, api.reflex),
     startSurvive(bot, api.interrupt, api.reflex),

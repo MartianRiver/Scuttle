@@ -9,7 +9,7 @@ import { parseFrame } from "../src/api/protocol";
 import { base, openBase, parseBase, resetBase, setBase } from "../src/lib/base";
 import { Journal, journalFile, openJournal, parseLines, record, journal, type Entry } from "../src/lib/journal";
 import { check, handsPlaceable, placeable, type NameAt, type Op, type Pos } from "../src/lib/policy";
-import { cardinalOfYaw, planPut, putWords, type PutView } from "../src/behaviors/put-plan";
+import { cardinalOfYaw, planPut, putWords, roomWords, type PutView } from "../src/behaviors/put-plan";
 import { storeSpots, stashSummary, takeSpots, StashMemory, spotKey } from "../src/behaviors/stash-plan";
 
 const e = (over: Partial<Entry> = {}): Entry => ({ t: 1, op: "place", pos: { x: 1, y: 64, z: 1 }, before: "air", after: "crafting_table", job: "place", own: true, ...over });
@@ -144,7 +144,7 @@ test("put-plan: forest floor litter is built over like grass, a flower still blo
 test("put-plan: ahead is one cell, and nothing free there is no_room with words", () => {
   assert.deepEqual(okSpot(planPut("furnace", { kind: "ahead" }, field())).spot.cell, { x: 1, y: 64, z: 0 });
   const blocked = planPut("furnace", { kind: "ahead" }, field({ "1,64,0": "stone" }));
-  assert.deepEqual(blocked, { ok: false, reason: "no_room", detail: "no free ground there to set it on" });
+  assert.deepEqual(blocked, { ok: false, reason: "no_room", detail: "no free ground there (stone); nearest clear ground is right here, a step off" });
   const water = planPut("furnace", { kind: "ahead" }, field({ "1,64,0": "water" }));
   assert.equal(water.ok, false, "never into a fluid");
 });
@@ -335,4 +335,26 @@ test("dispatch: place, pick_up and make_base are refused not_enabled when placin
   assert.deepEqual(on.handle({ intent: "store", chest: "b9zz" }), { kind: "rejected", reason: "stale_handle" });
   assert.equal(on.handle({ intent: "place", item: "crafting_table", where: "on b3ab" }).kind, "accepted");
   assert.deepEqual(on.handle({ intent: "make_base" }), { kind: "rejected", reason: "busy" }, "one action at a time");
+});
+
+// a shore: water everywhere but a strip of grass to the north-east
+const shore = (): PutView => {
+  const name = (p: Pos): string => (p.y > 63 ? "air" : p.x >= 6 && p.z <= -6 ? "grass_block" : "water");
+  return field({}, { nameAt: name, solid: (p) => name(p) === "grass_block" });
+};
+
+test("put-plan: no room names what is in the way and where there is ground", () => {
+  const plan = planPut("crafting_table", { kind: "here" }, shore());
+  assert.ok(!plan.ok && plan.reason === "no_room");
+  assert.match(plan.detail, /^no free ground there \(no floor\); nearest clear ground is near to the north-east$/);
+  assert.doesNotMatch(plan.detail, /\d/);
+});
+
+test("put-plan: a bed needs two floored cells, and a world with none close says so", () => {
+  assert.equal(roomWords("white_bed", shore()), "near to the north-east");
+  assert.equal(roomWords("white_bed", shore(), 3), null);
+  const plan = planPut("white_bed", { kind: "here" }, shore(), () => null);
+  assert.ok(!plan.ok && /clear ground/.test(plan.detail));
+  const lost = planPut("crafting_table", { kind: "here" }, field({}, { solid: () => false }));
+  assert.ok(!lost.ok && /no clear ground for a good way around/.test(lost.detail));
 });

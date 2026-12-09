@@ -3,9 +3,12 @@ import { goals } from "mineflayer-pathfinder";
 import { Vec3 } from "vec3";
 import { yieldToOrder } from "../behaviors/bedtime";
 import { isFleeing, mobsNearWords, noteStop } from "../behaviors/defence";
+import { duskBlocks, endAtDusk, nightIn } from "../behaviors/dusk";
+import { isFieldJob } from "../behaviors/dusk-plan";
 import { beginEscort, endEscort } from "../behaviors/escort";
 import { giveItem } from "../behaviors/give";
 import { destination, goTo, goToPoint } from "../behaviors/goto";
+import { collectDeathDrops } from "../behaviors/death-drops";
 import { digShaft, goToSite, makeMine } from "../behaviors/mine-site";
 import { undo } from "../behaviors/undo";
 import { isGuardFighting } from "../behaviors/guard";
@@ -79,6 +82,8 @@ export function createBody(bot: Bot): BodyControl {
     busy: isTaskRunning,
     canSee: (player) => Boolean(bot.players[player]?.entity),
     vitals: () => ({ health: vitalOrNull(bot.health), food: vitalOrNull(bot.food) }),
+    nightIn: () => nightIn(bot),
+    duskBlocks: () => duskBlocks(bot),
 
     async comeTo(player) {
       endEscort();
@@ -139,7 +144,7 @@ export function createBody(bot: Bot): BodyControl {
       return giveItem(bot, player, item, count);
     },
 
-    async runTask(name, near, report) {
+    async runTask(name, near, report, throughNight) {
       endEscort();
       await yieldToOrder(bot);
       let aim: Vec3 | undefined;
@@ -147,16 +152,20 @@ export function createBody(bot: Bot): BodyControl {
         aim = destination(bot, handles, near)?.at() ?? undefined;
         if (!aim) throw new Error("stale_handle");
       }
-      const result = await startTask(bot, TASK_PHRASE[name], { aim, onProgress: report });
+      const go = () => startTask(bot, TASK_PHRASE[name], { aim, onProgress: report });
+      const result = throughNight ? await go() : await endAtDusk(bot, go);
       if (!result.ok) throw Object.assign(new Error(result.reason), { detail: result.detail, got: result.got });
-      return { got: result.got };
+      return { got: result.got, detail: result.detail };
     },
 
     async runAction(a: ActionIntent, report) {
       endEscort();
       await yieldToOrder(bot);
-      const run = (name: string, work: () => Promise<{ stored?: Record<string, number>; saw?: string; detail?: string; got?: Record<string, number> } | void>) =>
-        runAction(bot, name, work, { onProgress: report }).then(outcomeOf);
+      const through = "through_night" in a && a.through_night === true;
+      const run = (name: string, work: () => Promise<{ stored?: Record<string, number>; saw?: string; detail?: string; got?: Record<string, number> } | void>) => {
+        const go = () => runAction(bot, name, work, { onProgress: report });
+        return (isFieldJob(a.intent, "handle" in a ? a.handle : undefined) && !through ? endAtDusk(bot, go) : go()).then(outcomeOf);
+      };
       const ctx = actionCtx(bot);
       switch (a.intent) {
         case "craft":
@@ -195,6 +204,7 @@ export function createBody(bot: Bot): BodyControl {
         case "clear_trees":
           return run("clear_trees", () => clearTrees(bot, ctx, a.radius));
         case "collect": {
+          if (a.handle === "death") return run("collect", () => collectDeathDrops(bot, ctx.stopping, () => goTo(bot, handles, "death")));
           const t = handles.resolve(a.handle);
           if (t?.kind !== "block") throw new Error("stale_handle");
           return run("collect", () => collect(bot, ctx, { pos: new Vec3(t.x, t.y, t.z), name: t.name }, a.count));

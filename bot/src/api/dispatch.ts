@@ -3,6 +3,7 @@ import { endFields, wordsOnly, type EndInfo, type EventLog } from "./events";
 import type { Observation } from "../senses/compose";
 import { comingLine, fullLine, queuedLine } from "../behaviors/callouts";
 import { GuardQueue } from "../behaviors/guard-queue";
+import { isFieldJob, NIGHT_REFUSAL } from "../behaviors/dusk-plan";
 import { ACTION_INTENTS, PLACING_INTENTS, type ActionIntent, type Intent, type TaskName } from "./protocol";
 
 export type Got = Record<string, number>;
@@ -42,6 +43,8 @@ export interface BodyControl {
   busy(): boolean; // a task is still winding down after the dispatcher let go of it (stop)
   canSee(player: string): boolean;
   vitals(): { health: number | null; food: number | null };
+  nightIn?(): string | undefined; // time to night in words, for status; undefined away from the overworld
+  duskBlocks?(): boolean; // dusk or night with the body on the surface: a field job may not start
   comeTo(player: string): Promise<void>; // resolves on arrival, rejects if cancelled or unreachable
   follow(player: string): void; // runs until stop or replaced
   // runs until stop or replaced, and carries on through reflexes; rejects "lost_ward" when the player is gone for good
@@ -58,7 +61,7 @@ export interface BodyControl {
   observe(): Observation; // what it can see, in words (senses/)
   // `near` is a block or place handle that moves the search centre; rejects "stale_handle" if it is gone by the start.
   // A failure's `detail` and `got` ride on the error; a finish may hand back `got`. `report` is for the progress lines.
-  runTask(name: TaskName, near: string | undefined, report: Report): Promise<TaskDone | void>;
+  runTask(name: TaskName, near: string | undefined, report: Report, throughNight?: boolean): Promise<TaskDone | void>;
   // craft, collect, store, take, explore: run like a task. Failures carry `detail`, `got`, `missing` on the error
   runAction(a: ActionIntent, report: Report): Promise<TaskDone | void>;
   knowsItem(item: string): boolean; // an item the game has
@@ -86,7 +89,8 @@ export type Reject =
   | "none_held"
   | "not_enabled"
   | "no_torches"
-  | "too_far";
+  | "too_far"
+  | "night";
 export type Outcome =
   | { kind: "accepted"; taskId?: string }
   | { kind: "rejected"; reason: Reject; detail?: string }
@@ -101,6 +105,7 @@ export interface Snapshot {
   taskId: string | null;
   health: number | null;
   food: number | null;
+  nightIn?: string;
 }
 
 interface Current {
@@ -132,6 +137,7 @@ export function createDispatcher(
     task: current?.kind ?? null,
     taskId: current?.taskId ?? null,
     ...body.vitals(),
+    ...(body.nightIn?.() && { nightIn: body.nightIn() }),
   });
 
   // late results from a stopped or replaced action are dropped here
@@ -238,10 +244,14 @@ export function createDispatcher(
       return { kind: "rejected", reason: "in_danger", ...(detail && { detail }) };
     }
 
+    // open-ground jobs end at dusk; a player asking in chat is the explicit override, the API passes through_night
+    const nightOk = speaker !== undefined || (i as { through_night?: boolean }).through_night === true;
+    if (isFieldJob(i.intent, (i as { handle?: string }).handle) && !nightOk && body.duskBlocks?.()) return { kind: "rejected", reason: "night", detail: NIGHT_REFUSAL };
+
     if (i.intent === "task") {
       if (current || body.busy()) return { kind: "rejected", reason: "busy" };
       if (i.near && !body.handleLabel(i.near)) return { kind: "rejected", reason: "stale_handle" };
-      return { kind: "accepted", taskId: begin(i.intent + ":" + i.name, true, body.runTask(i.name, i.near, progress)) };
+      return { kind: "accepted", taskId: begin(i.intent + ":" + i.name, true, body.runTask(i.name, i.near, progress, nightOk)) };
     }
 
     if (isAction(i)) {
@@ -324,8 +334,8 @@ export function createDispatcher(
       // not at once: the escort's own death listener runs after this and would clear a guard started now
       if (queue.size > 0) defer(handOver, HAND_OVER_AFTER_DEATH_MS);
     },
-    died(place: string, cause: string) {
-      log.emit("died", { place, cause });
+    died(place: string, cause: string, extra: Record<string, string> = {}) {
+      log.emit("died", { place, cause, ...extra });
     },
     // a reflex took the body (after interrupted(), so a waiter hears the task end first), or changed what it is doing
     reflexStarted(what: string, why: string) {

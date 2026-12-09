@@ -3,10 +3,12 @@
 import type { Bot } from "mineflayer";
 import { goals } from "mineflayer-pathfinder";
 import { Vec3 } from "vec3";
+import { withTail } from "../api/events";
 import { nameAtOf } from "../lib/gate";
 import { setStatus } from "../lib/status";
 import { HandleTable, isPlace } from "../senses/handles";
 import { isOverworld, placeSpot } from "../senses/observe";
+import { direction, distanceBand } from "./place";
 import { madeBlocksNear } from "./dig-safety";
 import { TaskError } from "./fail";
 import { reverted } from "./refused";
@@ -29,7 +31,7 @@ export interface Destination {
 export function destination(bot: Bot, handles: HandleTable, handle: string): Destination | null {
   if (isPlace(handle)) {
     if (!isOverworld(bot) || !placeSpot(handle)) return null; // the known places are overworld positions; the stair only once dug
-    return { label: handle === "home" ? "home" : `the ${handle}`, at: () => placeSpot(handle), moves: false, near: handle === "home" ? 4 : 2 };
+    return { label: handle === "home" ? "home" : handle === "death" ? "the place it died" : `the ${handle}`, at: () => placeSpot(handle), moves: false, near: handle === "home" ? 4 : 2 };
   }
   const t = handles.resolve(handle);
   if (!t) return null;
@@ -60,10 +62,23 @@ export async function goTo(bot: Bot, handles: HandleTable, handle: string): Prom
     }
   } catch (err) {
     // a reflex or a stop owns the status after any other failure
-    if (err instanceof StuckError) await setStatus({ task: "idle" });
+    if (err instanceof StuckError) {
+      await setStatus({ task: "idle" });
+      // a place that stays put: say how far it still is, so the mind can walk it in legs or choose another way
+      const left = dest.moves ? null : dest.at();
+      if (left) throw new StuckError(withTail(err.detail ?? "no way there on foot", `${dest.label} is still ${leftWords(bot.entity.position, left)}`));
+    }
     throw err;
   }
   await setStatus({ task: "idle" });
+}
+
+// the band and the compass point of what is left, in words
+export function leftWords(from: Vec3, to: Vec3): string {
+  const dx = to.x - from.x;
+  const dz = to.z - from.z;
+  const away = Math.hypot(dx, dz);
+  return away <= 3 ? "here" : `${distanceBand(away)} to the ${direction(dx, dz)}`;
 }
 
 const ARRIVED = 2; // blocks; this close to the cell counts as there
