@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Pos } from "../src/behaviors/dig-safety";
 import {
-  canMineCoal, canMineIron, coalToMine, furnaceUsable, fuelFor, ironPlan, isCandidate, rawToMine, smeltWaitMs, stashCoalAmount, toSmelt, xrayMode,
+  canMineCoal, canMineIron, coalToMine, furnaceUsable, fuelFor, ironPlan, isCandidate, rawToMine, stashCoalAmount, toSmelt, xrayMode,
   type Cell, type CellAt,
 } from "../src/behaviors/ore-plan";
 
@@ -50,7 +50,7 @@ test("smelting covers what the tools lack in ingots, as far as the raw iron goes
   assert.equal(toSmelt(plan, 0, 0), 0);
 });
 
-test("fuel, the stash and the wait follow the numbers of the game", () => {
+test("fuel and the stash follow the numbers of the game", () => {
   assert.equal(fuelFor(1), 1);
   assert.equal(fuelFor(5), 1);
   assert.equal(fuelFor(8), 1);
@@ -58,7 +58,6 @@ test("fuel, the stash and the wait follow the numbers of the game", () => {
   assert.equal(stashCoalAmount(8), 4);
   assert.equal(stashCoalAmount(4), 0);
   assert.equal(stashCoalAmount(2), 0);
-  assert.equal(smeltWaitMs(5), 65_000);
 });
 
 test("a furnace is used only when empty, or stocked with coal alone", () => {

@@ -9,7 +9,6 @@ export const COAL_TARGET = 8; // held after mining
 export const KEEP_COAL = 4; // left in the inventory after the stash
 export const PICKAXE_INGOTS = 3;
 export const SWORD_INGOTS = 2;
-export const SMELT_MS = 10_000; // a furnace cooks one item in 10 s
 const ITEMS_PER_COAL = 8;
 
 const IRON_OR_BETTER_PICKAXE = ["iron_pickaxe", "diamond_pickaxe", "netherite_pickaxe"];
@@ -52,9 +51,6 @@ export const toSmelt = (plan: IronPlan, ingots: number, raw: number): number => 
 export const fuelFor = (items: number): number => Math.ceil(items / ITEMS_PER_COAL);
 
 export const stashCoalAmount = (held: number): number => Math.max(0, held - KEEP_COAL);
-
-// longest it waits for `items` to cook, with slack for the furnace to start
-export const smeltWaitMs = (items: number): number => items * SMELT_MS + 15_000;
 
 // a furnace is used only when it is empty or holds coal as fuel and nothing else: anything else in
 // it belongs to someone, and is never touched

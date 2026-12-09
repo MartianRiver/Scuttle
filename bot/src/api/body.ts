@@ -19,6 +19,9 @@ import { pinHand } from "../behaviors/idle-hand";
 import { canExplore, explore } from "../behaviors/explore";
 import { makeBase, pickUpBlock, put, type WhereWord } from "../behaviors/put";
 import { shear } from "../behaviors/shear";
+import { hunt } from "../behaviors/hunt";
+import { smelt } from "../behaviors/smelt";
+import { use, type UseTarget } from "../behaviors/use";
 import { collect } from "../behaviors/harvest";
 import { stashCount, stashMemory, store, take } from "../behaviors/stash";
 import { hazardWords, isInHazard } from "../behaviors/survive";
@@ -176,6 +179,19 @@ export function createBody(bot: Bot): BodyControl {
           if (t?.kind !== "entity") throw new Error("stale_handle");
           return run("shear", () => shear(bot, ctx, t.id, () => goTo(bot, handles, a.handle)));
         }
+        case "use": {
+          const t = a.handle !== undefined ? handles.resolve(a.handle) : null;
+          if (a.handle !== undefined && !t) throw new Error("stale_handle");
+          const target: UseTarget = t ? (t.kind === "entity" ? { kind: "entity", id: t.id } : { kind: "block", pos: new Vec3(t.x, t.y, t.z) }) : { kind: "aim", where: a.where ?? "ahead" };
+          return run("use", () => use(bot, ctx, target, a.item, () => goTo(bot, handles, a.handle!)));
+        }
+        case "hunt": {
+          const t = handles.resolve(a.handle);
+          if (t?.kind !== "entity") throw new Error("stale_handle");
+          return run("hunt", () => hunt(bot, ctx, t.id));
+        }
+        case "smelt":
+          return run("smelt", async () => ({ detail: `got ${(await smelt(bot, ctx, { item: a.item, count: a.count, fuel: a.fuel })).result.replace(/_/g, " ")}` }));
         case "dig_shaft":
           return run("dig_shaft", () => digShaft(bot, ctx, { to: a.to, torches: a.torches }));
         case "make_mine":

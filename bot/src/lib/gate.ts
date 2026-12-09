@@ -21,7 +21,9 @@ export const hooks = { isOwn: (p: Pos, blockNow: string): boolean => journal.own
 // nothing, so it is not written (an own table the server put back stays own). What an undo sets back is the world's again
 export function done(op: Op, before: string, after: string, now: number = Date.now()): void {
   if (before === after) return;
-  record({ t: now, op: op.kind, pos: { x: op.pos.x, y: op.pos.y, z: op.pos.z }, before, after, job: op.job, own: op.kind === "place" && !isUndoJob(op.job) });
+  // a use that changes a block (tilled ground, a planted crop) is journalled as a place: it is the body's own work and
+  // reads as its own after a restart, which is what keeps its farm from reading as a player's
+  record({ t: now, op: op.kind === "dig" ? "dig" : "place", pos: { x: op.pos.x, y: op.pos.y, z: op.pos.z }, before, after, job: op.job, own: op.kind !== "dig" && !isUndoJob(op.job) });
 }
 
 export type Refused = Extract<Verdict, { ok: false }>;

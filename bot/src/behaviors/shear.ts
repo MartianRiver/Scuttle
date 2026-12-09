@@ -4,7 +4,9 @@ import type { Bot } from "mineflayer";
 import type { Entity } from "prismarine-entity";
 import { goals } from "mineflayer-pathfinder";
 import { pickUp } from "../lib/collect";
+import { reachTo } from "../lib/mobs";
 import { setStatus } from "../lib/status";
+import { refusalFor, useOnEntity } from "../lib/use-door";
 import { TaskError } from "./fail";
 import type { MineCtx } from "./mine";
 import { isWool, readSheep, shearRefusal, type ShearRefusal } from "./shear-plan";
@@ -22,18 +24,8 @@ const woolHeld = (bot: Bot): number => bot.inventory.items().reduce((n, i) => (i
 
 const refusalOf = (bot: Bot, e: Entity): ShearRefusal | null => shearRefusal(e.name, readSheep(e.metadata as unknown[] | undefined, bot.registry.entitiesByName.sheep?.metadataKeys));
 
-// eye to the nearest point of the sheep's box
-function reachTo(bot: Bot, e: Entity): number {
-  const eye = bot.entity.position.offset(0, 1.62, 0);
-  const half = (e.width ?? 0.9) / 2;
-  const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
-  const dx = eye.x - clamp(eye.x, e.position.x - half, e.position.x + half);
-  const dy = eye.y - clamp(eye.y, e.position.y, e.position.y + (e.height ?? 1.3));
-  const dz = eye.z - clamp(eye.z, e.position.z - half, e.position.z + half);
-  return Math.hypot(dx, dy, dz);
-}
-
-// Throws its reason as the message: none_held, stale_handle, not_allowed, refused, no_wool, stuck. `approach` is the
+// Throws its reason as the message: none_held, stale_handle, not_allowed, refused (a lamb, or a sheep with a name tag or a lead
+// or in a pen), no_wool, stuck. `approach` is the
 // go_to walk to the sheep's handle (it re-walks as the sheep moves).
 export async function shear(bot: Bot, ctx: MineCtx, id: number, approach: () => Promise<void>): Promise<{ detail: string }> {
   const shears = bot.inventory.items().find((i) => i.name === "shears");
@@ -43,6 +35,8 @@ export async function shear(bot: Bot, ctx: MineCtx, id: number, approach: () => 
     if (!e) throw new TaskError("stale_handle", "that sheep has gone");
     const no = refusalOf(bot, e);
     if (no) throw new TaskError(no.reason, no.detail);
+    const owned = refusalFor(bot, e, { verb: "shear" });
+    if (owned) throw new TaskError(owned.reason, owned.detail);
     return e;
   };
   live();
@@ -61,7 +55,7 @@ export async function shear(bot: Bot, ctx: MineCtx, id: number, approach: () => 
     await bot.equip(shears, "hand");
     ctx.checkStop();
     sheep = live();
-    await bot.activateEntity(sheep);
+    await useOnEntity(bot, sheep, { verb: "shear" });
     for (const until = Date.now() + SETTLE_MS; Date.now() < until && !ctx.stopping(); await sleep(100)) {
       const e = bot.entities[id];
       if (e && refusalOf(bot, e)?.reason === "no_wool") break;
