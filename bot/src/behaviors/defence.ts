@@ -13,7 +13,7 @@ import { isFalling } from "./fall";
 import { isInHazard } from "./survive";
 import { mobsWords, noHooks, stanceWords, type ReflexHooks } from "./reflex-words";
 import { calm, fleeTarget, LEASH, nearest, step, threatening, watchFlee, type DangerState, type FleeWatch, type Mob, type Self } from "./danger";
-import { armourPoints, bestWeapon, chooseStance, cooldownMs, corneredStance, GUARD, isBystander, POLICY, weaponFor, type Stance, type Ward } from "./stance";
+import { armourPoints, bestWeapon, chaseFor, chooseStance, cooldownMs, corneredStance, GUARD, isBystander, leashFor, POLICY, weaponFor, type Stance, type Ward } from "./stance";
 
 const log = logger("defence");
 
@@ -136,7 +136,7 @@ export function startDefence(bot: Bot, interrupt: () => void, hooks: ReflexHooks
     if (choice !== "wait") void equip(bot, weapon);
     const far = Math.hypot(e.position.x - bot.entity.position.x, e.position.z - bot.entity.position.z);
     const fromAnchor = anchor ? Math.hypot(e.position.x - anchor.x, e.position.z - anchor.z) : 0;
-    if (far <= (ward ? GUARD.chase : POLICY.chase) && fromAnchor <= (ward ? GUARD.leash : LEASH)) {
+    if (far <= chaseFor(target.name, ward !== null) && fromAnchor <= leashFor(target.name, ward !== null, LEASH, GUARD.leash)) {
       if (chasing !== e.id) {
         bot.pathfinder.setMovements((movements ??= safeMovements(bot)));
         bot.pathfinder.setGoal(new goals.GoalFollow(e, 1), true);

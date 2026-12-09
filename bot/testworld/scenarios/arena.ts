@@ -2,7 +2,7 @@
 import { sleep, type Ctx, type Pos } from "./lib";
 
 export const C = { x: 60, y: 67, z: 60 }; // the bot's spot; arena floor is y 66
-export const MOBS = ["zombie", "creeper", "skeleton"];
+export const MOBS = ["zombie", "creeper", "skeleton", "pillager"];
 
 // still on the platform: x and z inside the floor, not fallen below it
 export async function onPlatform(c: Ctx): Promise<boolean> {

@@ -16,6 +16,7 @@ export type WakeReason =
   | "tool_worn"
   | "torches_low"
   | "torches_out"
+  | "dusk"
   | "restarted"
   | "timeout";
 
@@ -50,6 +51,8 @@ export function wakeReason(e: BotEvent, taskId?: string): WakeReason | undefined
       return "torches_low";
     case "torches_out":
       return "torches_out";
+    case "dusk":
+      return "dusk";
   }
   if (e.event === "task_failed" && e.reason === "interrupted") return "interrupted";
   if (taskId && ENDS.includes(e.event) && e.taskId === taskId) return "task_ended";

@@ -33,10 +33,10 @@ export type Intent =
   | { intent: "go_to"; handle: string }
   | { intent: "go_to"; x: number; y: number; z: number }
   | { intent: "give"; player: string; item: string; count?: number }
-  | { intent: "task"; name: TaskName; near?: string }
+  | { intent: "task"; name: TaskName; near?: string; through_night?: boolean }
   | { intent: "recipe"; item: string }
   | { intent: "craft"; item: string; count?: number }
-  | { intent: "collect"; handle: string; count?: number }
+  | { intent: "collect"; handle: string; count?: number; through_night?: boolean }
   | { intent: "equip"; item: string }
   | { intent: "store"; item?: string; count?: number; chest?: string }
   | { intent: "take"; item: string; count?: number; chest?: string }
@@ -52,11 +52,11 @@ export type Intent =
   | { intent: "ensure"; what: EnsureWhat; count?: number }
   | { intent: "undo"; job?: UndoKind }
   | { intent: "stash" }
-  | { intent: "explore"; dir: CompassPoint; far?: ExploreBand }
+  | { intent: "explore"; dir: CompassPoint; far?: ExploreBand; through_night?: boolean }
   | { intent: "dig_down"; to?: DigTarget; torches?: boolean }
   | { intent: "tunnel"; dir?: Cardinal; length?: number | ExploreBand; through?: boolean; torches?: boolean }
   | { intent: "climb_up" }
-  | { intent: "clear_trees"; radius?: number }
+  | { intent: "clear_trees"; radius?: number; through_night?: boolean }
   | { intent: "say"; text: string }
   | { intent: "stop" }
   | { intent: "status" }
@@ -84,6 +84,7 @@ const USE_HANDLE = /^[eb][0-9]{1,9}[a-z]{2}$/;
 const PLAYER = /^[A-Za-z0-9_.]{1,17}$/;
 const ITEM = /^[a-z_]{1,48}$/;
 
+const flag = (v: unknown) => v === undefined || typeof v === "boolean";
 const countIn = (v: unknown, max: number) => v === undefined || (Number.isInteger(v) && (v as number) >= 1 && (v as number) <= max);
 
 function onlyKeys(o: Record<string, unknown>, allowed: string[]): boolean {
@@ -135,8 +136,8 @@ export function parseFrame(raw: string): Parsed {
       if (m.count !== undefined && !(Number.isInteger(m.count) && (m.count as number) >= 1 && (m.count as number) <= 64)) return bad;
       return { ok: true, msg: m as ClientMsg };
     case "task":
-      if (!onlyKeys(m, ["type", "id", "intent", "name", "near"])) return bad;
-      if (!(TASKS as readonly unknown[]).includes(m.name)) return bad;
+      if (!onlyKeys(m, ["type", "id", "intent", "name", "near", "through_night"])) return bad;
+      if (!(TASKS as readonly unknown[]).includes(m.name) || !flag(m.through_night)) return bad;
       if (m.near !== undefined && (typeof m.near !== "string" || !NEAR_SHAPE.test(m.near))) return bad;
       return { ok: true, msg: m as ClientMsg };
     case "recipe":
@@ -191,12 +192,12 @@ export function parseFrame(raw: string): Parsed {
       if (!countIn(m.count, 64) || (m.count !== undefined && m.item === undefined)) return bad;
       return { ok: true, msg: m as ClientMsg };
     case "collect":
-      if (!onlyKeys(m, ["type", "id", "intent", "handle", "count"])) return bad;
-      if (typeof m.handle !== "string" || !BLOCK_SHAPE.test(m.handle) || !countIn(m.count, 16)) return bad;
+      if (!onlyKeys(m, ["type", "id", "intent", "handle", "count", "through_night"])) return bad;
+      if (typeof m.handle !== "string" || !(BLOCK_SHAPE.test(m.handle) || m.handle === "death") || !countIn(m.count, 16) || !flag(m.through_night)) return bad;
       return { ok: true, msg: m as ClientMsg };
     case "explore":
-      if (!onlyKeys(m, ["type", "id", "intent", "dir", "far"])) return bad;
-      if (!(COMPASS_POINTS as readonly unknown[]).includes(m.dir)) return bad;
+      if (!onlyKeys(m, ["type", "id", "intent", "dir", "far", "through_night"])) return bad;
+      if (!(COMPASS_POINTS as readonly unknown[]).includes(m.dir) || !flag(m.through_night)) return bad;
       if (m.far !== undefined && !(EXPLORE_BANDS as readonly unknown[]).includes(m.far)) return bad;
       return { ok: true, msg: m as ClientMsg };
     case "dig_down":
@@ -225,7 +226,8 @@ export function parseFrame(raw: string): Parsed {
       if (m.through !== undefined && typeof m.through !== "boolean") return bad;
       return { ok: true, msg: m as ClientMsg };
     case "clear_trees":
-      if (!onlyKeys(m, ["type", "id", "intent", "radius"])) return bad;
+      if (!onlyKeys(m, ["type", "id", "intent", "radius", "through_night"])) return bad;
+      if (!flag(m.through_night)) return bad;
       if (m.radius !== undefined && !(Number.isInteger(m.radius) && (m.radius as number) >= CLEAR_MIN && (m.radius as number) <= CLEAR_MAX)) return bad;
       return { ok: true, msg: m as ClientMsg };
     case "say":

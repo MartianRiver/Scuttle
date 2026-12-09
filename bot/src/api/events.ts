@@ -4,6 +4,9 @@ export const DETAIL_MAX = 120;
 export const GOT_MAX_ITEMS = 4;
 export const STORED_MAX_ITEMS = 8;
 
+// a cause with a tail that must survive the cut: the cause gives way, never the tail
+export const withTail = (cause: string, tail: string) => `${cause.slice(0, Math.max(0, DETAIL_MAX - tail.length - 2)).replace(/[\s,;]+$/, "")}; ${tail}`;
+
 export const wordsOnly = (s: string) => s.replace(/\d+/g, "").replace(/\s+/g, " ").trim().slice(0, DETAIL_MAX);
 
 // item counts, the biggest few; nothing but lowercase names and whole numbers gets through

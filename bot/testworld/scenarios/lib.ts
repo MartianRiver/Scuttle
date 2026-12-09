@@ -154,7 +154,7 @@ export type Observation = {
 };
 export type Recipe = { item: string; makes?: number; needs?: Record<string, number>; table?: boolean; have?: Record<string, number>; missing?: Record<string, number>; craftable?: false };
 export type Stash = { items: Record<string, number>; fresh: boolean; looked: string; unseen?: number };
-export type Reply = { type: string; reason?: string; taskId?: string; snapshot?: { inGame: boolean }; observation?: Observation; recipe?: Recipe; stash?: Stash };
+export type Reply = { type: string; reason?: string; detail?: string; taskId?: string; snapshot?: { inGame: boolean; nightIn?: string }; observation?: Observation; recipe?: Recipe; stash?: Stash };
 export type BodyEvent = { event: string; taskId?: string; reason?: string; [k: string]: unknown };
 
 // The body API from the outside, as the real consumer sees it.
@@ -182,9 +182,15 @@ export class Body {
     });
   }
 
+  // The open-ground jobs are refused near dusk and end at it unless they pass through_night; the world's clock is incidental to
+  // most scenarios (arena sets midnight), so they pass it, and the dusk scenarios turn that off.
+  honourDusk = false;
+
   async send(intent: object): Promise<Reply> {
     const id = `s${++this.ids}`;
-    this.ws.send(JSON.stringify({ type: "intent", id, ...intent }));
+    const field = ["task", "collect", "explore", "clear_trees"].includes((intent as { intent?: string }).intent ?? "");
+    const wire = field && !this.honourDusk && !("through_night" in intent) ? { ...intent, through_night: true } : intent;
+    this.ws.send(JSON.stringify({ type: "intent", id, ...wire }));
     for (let i = 0; i < 100 && !this.replies.has(id); i++) await sleep(20);
     return this.replies.get(id) ?? { type: "none" };
   }

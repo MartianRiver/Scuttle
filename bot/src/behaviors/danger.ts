@@ -16,9 +16,9 @@ export interface Self {
   z: number;
 }
 
-// how close a hostile mob has to be before the body runs; creepers are the short fuse, skeletons shoot
+// how close a hostile mob has to be before the body runs; creepers are the short fuse, skeletons shoot (a pillager's first hit was at 15 blocks)
 const ENTER_DEFAULT = 10;
-const ENTER: Record<string, number> = { creeper: 9, skeleton: 20, stray: 20, bogged: 20, blaze: 20, ghast: 30 };
+const ENTER: Record<string, number> = { creeper: 9, skeleton: 20, stray: 20, bogged: 20, pillager: 22, blaze: 20, ghast: 30 };
 // once running it keeps going until everything is this much further off, so it doesn't twitch at the edge
 const EXIT_EXTRA = 6;
 export const FLEE_DISTANCE = 16;
