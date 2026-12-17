@@ -182,6 +182,25 @@ test("put-plan: a bed needs two clear cells in line away from it, with floor und
   assert.equal(edge.ok, false);
 });
 
+test("put-plan: a chest needs open space above it", () => {
+  assert.equal(planPut("chest", { kind: "ahead" }, field({ "1,65,0": "stone" })).ok, false);
+  const low = planPut("chest", { kind: "ahead" }, field({ "1,65,0": "stone" }));
+  assert.match(low.ok ? "" : low.detail, /rock right above/);
+  assert.equal(planPut("chest", { kind: "ahead" }, field()).ok, true);
+});
+
+test("put-plan: nothing is set on the last way out of a one-wide tunnel", () => {
+  // stone all round the body at feet and head height, except the cell behind it
+  const walls: Record<string, string> = {};
+  for (const y of [64, 65]) for (const [x, z] of [[1, 0], [0, 1], [0, -1]]) walls[`${x},${y},${z}`] = "stone";
+  const dead = planPut("crafting_table", { kind: "here" }, field(walls));
+  assert.equal(dead.ok, false);
+  assert.match(dead.ok ? "" : dead.detail, /wall the body in/);
+  // with a second way out the cell behind is fine
+  const through = { ...walls, "0,64,1": "air", "0,65,1": "air" };
+  assert.equal(planPut("crafting_table", { kind: "here" }, field(through)).ok, true);
+});
+
 test("put-plan: two chests are never set side by side, and a gate refusal moves on to the next cell", () => {
   const next = okSpot(planPut("chest", { kind: "here" }, field({ "2,64,0": "chest" })));
   assert.notDeepEqual(next.spot.cell, { x: 1, y: 64, z: 0 }, "beside a chest it would make a double one");

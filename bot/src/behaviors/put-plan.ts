@@ -61,6 +61,18 @@ function bedHead(v: PutView, foot: Pos): Pos {
   return Math.abs(dx) > Math.abs(dz) ? add(foot, { x: Math.sign(dx), y: 0, z: 0 }) : add(foot, { x: 0, y: 0, z: Math.sign(dz) });
 }
 
+// the ways the body can walk off from its feet: a level step, a step up or a step down along a stair, skipping one cell
+function exits(v: PutView, skip?: Pos): number {
+  return SIDES.filter((d) => {
+    const c = add(v.feet, d);
+    if (skip && same(c, skip)) return false;
+    return (free(v, c) && free(v, up(c))) || (free(v, up(c)) && free(v, up(up(c)))) || (free(v, down(c)) && free(v, c));
+  }).length;
+}
+
+// setting something on the last way out would wall the body in
+const sealsIn = (v: PutView, cell: Pos): boolean => SIDES.some((d) => same(add(v.feet, d), cell)) && exits(v) > 0 && exits(v, cell) === 0;
+
 const nextToChest = (v: PutView, cell: Pos): boolean => SIDES.some((d) => (v.nameAt(add(cell, d)) ?? "").endsWith("chest"));
 
 const article = (name: string): string => (/^[aeiou]/.test(name) ? "an" : "a");
@@ -110,7 +122,7 @@ export const ROOM_RADIUS = 14;
 export function roomWords(item: string, v: PutView, radius = ROOM_RADIUS): string | null {
   const ok = (c: Pos): boolean => {
     if (!free(v, c) || !v.solid(down(c)) || same(c, v.feet) || same(c, up(v.feet))) return false;
-    if (item === "chest" && nextToChest(v, c)) return false;
+    if (item === "chest" && (nextToChest(v, c) || v.solid(up(c)))) return false;
     if (!isBed(item)) return true;
     return SIDES.some((d) => {
       const h = add(c, d);
@@ -148,6 +160,14 @@ export function planPut(item: string, where: Where, v: PutView, vet: (cell: Pos,
       continue;
     }
     if (item === "chest" && nextToChest(v, c.cell)) continue; // two chests side by side are one double chest
+    if (item === "chest" && v.solid(up(c.cell))) {
+      blockers.add("rock right above it, a chest would not open");
+      continue;
+    }
+    if (!isTorch(item) && !isSapling(item) && sealsIn(v, c.cell)) {
+      blockers.add("it would wall the body in");
+      continue;
+    }
     if (isSapling(item)) {
       // a bad ground or a dark cell ends as no_room: the server would put it back, and that reads as a refused place
       if (!(SAPLING_GROUND as readonly string[]).includes(v.nameAt(c.ref) ?? "")) {

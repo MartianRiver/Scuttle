@@ -118,14 +118,14 @@ export const ACTIONS: Record<string, ActionDef> = {
     required: [],
     optional: ["item", "count", "chest"],
     rejects: [...ACT_REJECTS, "stale_handle"],
-    ends: "task_finished with stored= what went in; task_failed none_held (nothing to spare), stash_full (no room), no_stash (not in the overworld, or no chest where expected), not_yours (the chest handle is a chest that is not its own), stuck, interrupted, died, disconnected. Like a task: busy while anything runs. The stash tool lists what its chests held when last seen.",
+    ends: "task_finished with stored= what went in; task_failed blocked (the chest has a solid block right above it or would not open: dig that block out), none_held (nothing to spare), stash_full (no room), no_stash (not in the overworld, or no chest where expected), not_yours (the chest handle is a chest that is not its own), stuck, interrupted, died, disconnected. Like a task: busy while anything runs. The stash tool lists what its chests held when last seen.",
   },
   take: {
     does: "Walk to its own chests and take an item out: up to count (default a stack, max 64). chest (optional) names one of its own chests as store does; without it, it opens the chests that may hold it: its own nearby ones first, then the base's stash.",
     required: ["item"],
     optional: ["count", "chest"],
     rejects: [...ACT_REJECTS, "unknown_item", "stale_handle"],
-    ends: "task_finished with got= what it took (it may be less than asked); task_failed none_stashed (none of it in its chests), inventory_full, no_stash, not_yours (the chest is not its own), stuck, interrupted, died, disconnected. Like a task: busy while anything runs.",
+    ends: "task_finished with got= what it took (it may be less than asked); task_failed blocked (the chest has a solid block right above it or would not open: dig that block out), none_stashed (none of it in its chests), inventory_full, no_stash, not_yours (the chest is not its own), stuck, interrupted, died, disconnected. Like a task: busy while anything runs.",
   },
   explore: {
     does: `Walk in a compass direction (${COMPASS_POINTS.join(", ")}) for a distance band far (${EXPLORE_BANDS.join(", ")}; default a short walk: near ends about 8 to 16 blocks away, a short walk 16 to 32, a fair way 32 to 48, far 48 to 128), from where it stands, never past 160 blocks from home. It goes round water and cliffs when it can. Use it when nothing useful is in view.`,
@@ -139,14 +139,14 @@ export const ACTIONS: Record<string, ActionDef> = {
     required: ["item"],
     optional: ["where"],
     rejects: [...ACT_REJECTS, "unknown_item", "stale_handle", "not_enabled"],
-    ends: "task_finished with detail= what and where in words (a crafting table beside it); task_failed none_held (it carries none), not_allowed (not on the list of what it sets down), no_room (no free ground, wall or top within reach, or for a sapling no grass or dirt or too dark; detail says which), refused (something a player built is too close; detail says so, try somewhere else), protected (the server undid it, so it may not build near there; that place is remembered), stale_handle, stuck, interrupted, died, disconnected. Like a task: busy while anything runs. not_enabled: placing is switched off in this world.",
+    ends: "task_finished with detail= what and where in words (a crafting table beside it); task_failed none_held (it carries none), not_allowed (not on the list of what it sets down), no_room (no free ground, wall or top within reach, rock right above a chest, a spot that would wall the body in, or for a sapling no grass or dirt or too dark; detail says which), refused (something a player built is too close; detail says so, try somewhere else), protected (the server undid it, so it may not build near there; that place is remembered), stale_handle, stuck, interrupted, died, disconnected. Like a task: busy while anything runs. not_enabled: placing is switched off in this world.",
   },
   pick_up: {
     does: "Break a block it set down itself and take it back into its pack: handle is a block handle from observe (your crafting table, your furnace, your chest, your bed, a torch) or a place name (table, furnace, stash, bed) that points at one. It never takes up anything it did not place, and never a block that has been replaced with a different kind since. A chest or furnace with things in it is refused so they do not spill: empty it first. A furnace needs a pickaxe.",
     required: ["handle"],
     optional: [],
     rejects: [...ACT_REJECTS, "stale_handle", "not_enabled"],
-    ends: "task_finished with got= the block back in its pack and detail=; task_failed not_yours (it did not place that, or not that block), not_empty (it still holds things), no_tool (a furnace needs a pickaxe), stale_handle (the block is gone), refused or protected (the gate or the server said no), stuck, interrupted, died, disconnected. Like a task: busy while anything runs.",
+    ends: "task_finished with got= the block back in its pack and detail=; task_failed blocked (the chest has a solid block right above it or would not open: dig that block out), not_yours (it did not place that, or not that block), not_empty (it still holds things), no_tool (a furnace needs a pickaxe), stale_handle (the block is gone), refused or protected (the gate or the server said no), stuck, interrupted, died, disconnected. Like a task: busy while anything runs.",
   },
   shear: {
     does: "Shear a sheep for its wool. handle is a sheep from observe (e4kq). It needs shears in its pack (craft shears from two iron_ingot), walks to the sheep, shears it and picks up the wool: one to three wool of the sheep's colour. One sheep per call; call it again for another sheep. A lamb is refused, and so is a sheep already shorn (wool grows back as a sheep eats grass; the body does not wait for it). A bed needs three wool of one colour and three planks, so shear until it has three of a colour, then craft that colour's bed (craft white_bed, at a crafting table).",

@@ -23,6 +23,7 @@ import type { MineCtx } from "./mine";
 import { cardinalOfYaw, planPut, putWords, PUT_REACH, roomWords, type Spot, type Where } from "./put-plan";
 import { noteRefused, reverted } from "./refused";
 import { walkWithin } from "./walk";
+import { openChestIn } from "../lib/open-chest";
 
 const log = logger("put");
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -168,7 +169,7 @@ export async function pickUpBlock(bot: Bot, ctx: MineCtx, at: Vec3, job = "pick_
 async function mustBeEmpty(bot: Bot, block: Block): Promise<void> {
   const chest = block.name.endsWith("chest");
   if (!chest && block.name !== "furnace") return;
-  const open = chest ? await bot.openChest(block) : await bot.openFurnace(block);
+  const open = chest ? await openChestIn(bot, block) : await bot.openFurnace(block);
   try {
     const items = open.containerItems();
     if (items.length > 0) throw new TaskError("not_empty", `it still holds things; take them out first`);
