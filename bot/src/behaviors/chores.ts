@@ -9,6 +9,7 @@ import type { MineCtx } from "./mine";
 import { noteStashed } from "./run-report";
 import { noteLook } from "./stash";
 import { walkTo } from "./unstuck";
+import { openChestIn } from "../lib/open-chest";
 
 const log = logger("chores");
 
@@ -40,7 +41,7 @@ export async function stashItems(bot: Bot, ctx: MineCtx, status: string, amounts
   ctx.checkStop();
   const block = bot.blockAt(chestPos);
   if (!block) throw new Error("stash chest isn't where I expected it");
-  const chest = await bot.openChest(block);
+  const chest = await openChestIn(bot, block);
   try {
     for (const { item, count } of todo) {
       ctx.checkStop();

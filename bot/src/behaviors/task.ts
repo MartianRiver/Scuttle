@@ -17,6 +17,7 @@ import { noteLook } from "./stash";
 import { getStone } from "./stone";
 import { carriedItems, eatIfSafe, foodTable } from "./survival";
 import { walkTo } from "./unstuck";
+import { openChestIn } from "../lib/open-chest";
 
 const log = logger("task");
 
@@ -326,7 +327,7 @@ async function depositSurplus(bot: Bot): Promise<void> {
   if (surplusLogs <= 0 && surplusPlanks <= 0 && !wantFood) return;
 
   checkStop();
-  const chest = await bot.openChest(block);
+  const chest = await openChestIn(bot, block);
   try {
     checkStop();
     if (logName && surplusLogs > 0) {

@@ -16,6 +16,7 @@ import { noteStashed } from "./run-report";
 import { distinctChests, spotKey, stashMemory, storeAll, storeOne, storeSpots, takeSpots, walkOnFor, worthOpening, type Carried, type Counts } from "./stash-plan";
 import { carriedItems, foodTable } from "./survival";
 import { walkWithin } from "./walk";
+import { openChestIn } from "../lib/open-chest";
 
 const log = logger("stash");
 
@@ -84,7 +85,7 @@ async function openStash(bot: Bot, ctx: MineCtx, at: Vec3): Promise<Chest> {
   ctx.checkStop();
   const block = bot.blockAt(at);
   if (!block || !block.name.endsWith("chest")) throw new TaskError("no_stash", "no stash chest where it expects one");
-  return bot.openChest(block);
+  return openChestIn(bot, block);
 }
 
 // the chests an order is about: the one it names (the base's or its own, nothing else), else `fallback`
