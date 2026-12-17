@@ -16,6 +16,7 @@ import { placeBlock } from "../lib/place-block";
 import { cellLight } from "../lib/light";
 import { check, CROPS, handsPlaceable, madeNear, type Op } from "../lib/policy";
 import { setStatus } from "../lib/status";
+import { equipForBlock } from "../lib/stacks";
 import { isOverworld } from "../senses/observe";
 import { TaskError } from "./fail";
 import { missingTool } from "./harvest";
@@ -151,7 +152,7 @@ export async function pickUpBlock(bot: Bot, ctx: MineCtx, at: Vec3, job = "pick_
   const live = bot.blockAt(at);
   if (!live || live.name !== block.name) throw new TaskError("stale_handle", "that block is gone");
   try {
-    await bot.tool.equipForBlock(live, { requireHarvest: true });
+    await equipForBlock(bot, live, { requireHarvest: true });
   } catch {
     // dig with what is in hand
   }

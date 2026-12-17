@@ -9,6 +9,7 @@ import { dig } from "../lib/collect";
 import { GateRefusal, nameAtOf, taskErrorOf } from "../lib/gate";
 import { itemCount } from "../lib/inventory";
 import { reachTo } from "../lib/mobs";
+import { stackFor } from "../lib/stacks";
 import { setStatus } from "../lib/status";
 import { refusalFor, useOnBlock, useOnEntity } from "../lib/use-door";
 import { FEEDS } from "./mob-plan";
@@ -44,9 +45,9 @@ export async function use(bot: Bot, ctx: MineCtx, target: UseTarget, itemAsked: 
 }
 
 async function equipItem(bot: Bot, item: string): Promise<void> {
-  const held = bot.inventory.items().find((i) => i.name === item);
+  const held = stackFor(bot, item);
   if (!held) throw new TaskError("none_held", "it holds none of that");
-  await bot.equip(held, "hand");
+  if (held !== bot.heldItem) await bot.equip(held, "hand");
 }
 
 async function useOnGround(bot: Bot, ctx: MineCtx, target: Exclude<UseTarget, { kind: "entity" }>, item: string): Promise<{ detail: string }> {

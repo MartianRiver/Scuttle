@@ -4,6 +4,7 @@
 // (a task, a fight) changes the hand. The decision is pure; the timer is below.
 import type { Bot } from "mineflayer";
 import { logger } from "../lib/logger";
+import { stackFor } from "../lib/stacks";
 import { bestWeapon } from "./stance";
 
 const log = logger("idle-hand");
@@ -50,9 +51,9 @@ export function startIdleHand(bot: Bot, resting: () => boolean): () => void {
     const mob = Object.values(bot.entities).some((e) => e.type === "hostile" && e.position.distanceTo(bot.entity.position) < HOSTILE_VIEW);
     const names = bot.inventory.items().map((i) => i.name);
     const want = idleHold(names, mob);
-    if (!want || want === held) return;
-    const item = bot.inventory.items().find((i) => i.name === want);
-    if (!item) return;
+    if (!want) return;
+    const item = stackFor(bot, want);
+    if (!item || item === bot.heldItem) return;
     busy = true;
     try {
       await bot.equip(item, "hand");

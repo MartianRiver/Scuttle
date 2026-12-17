@@ -12,6 +12,7 @@ import { direction, distanceBand } from "./place";
 import { madeBlocksNear } from "./dig-safety";
 import { TaskError } from "./fail";
 import { reverted } from "./refused";
+import { SPOT_STATUS } from "./stuck";
 import { StuckError, walkTo } from "./unstuck";
 import { walkWithin } from "./walk";
 
@@ -93,7 +94,7 @@ export async function goToPoint(bot: Bot, p: { x: number; y: number; z: number }
   if (here()) return;
   if (!bot.blockAt(new Vec3(p.x, p.y, p.z))) throw new StuckError("that place is too far to see");
 
-  await setStatus({ task: "walking to a place" });
+  await setStatus({ task: SPOT_STATUS });
   try {
     await walkWithin(bot, new goals.GoalBlock(p.x, p.y, p.z), BUDGET_MS);
   } catch (err) {

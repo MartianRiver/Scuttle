@@ -5,6 +5,7 @@ import type { Vec3 } from "vec3";
 import { goals, type Movements } from "mineflayer-pathfinder";
 import "mineflayer-tool"; // types for bot.tool
 import { done, gateDig } from "./gate";
+import { equipForBlock } from "./stacks";
 import { isPlainLogName } from "./movement";
 import type { CheckOpts, Verdict } from "./policy";
 
@@ -139,7 +140,7 @@ export async function collectLog(bot: Bot, target: Block, movements: Movements, 
   const again = here();
   if (!again || again.type !== target.type) return false;
   try {
-    await bot.tool.equipForBlock(again, { requireHarvest: true });
+    await equipForBlock(bot, again, { requireHarvest: true });
   } catch {
     // dig with what is in hand
   }

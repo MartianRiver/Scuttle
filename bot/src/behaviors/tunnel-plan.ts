@@ -5,7 +5,7 @@
 // dug, only walked on, so a hole or a drop there stops it. Each cell goes through the same dig rules as every other dig:
 // liquid in or beside it, a build in it or near it, sand or gravel over it (brought down from beside it when the column is
 // capped and dry, see `settle`), rock the game will not break, a tool it lacks.
-import { fallingWhy, fallsOver, isLiquid, isMade, isStandHazard, madeBlocksNear, safeToDig, type Pos } from "./dig-safety";
+import { fallingWhy, fallsOver, isLiquid, isStandHazard, madeBlocksNear, madeInWay, safeToDig, type Pos } from "./dig-safety";
 import { numberWords, type Facing, type Grid } from "./dig-down-plan";
 
 export const TUNNEL_DEFAULT = 16;
@@ -87,7 +87,8 @@ export function planTunnelStep(g: Grid, cur: Pos, f: Facing, rules: Rules): Tunn
   const dig: Pos[] = [];
   for (const p of [A, B]) {
     const n = grid.name(p) as string;
-    if (isMade(n)) return { kind: "refused", detail: "something a player built is in the way" };
+    const way = madeInWay(p, n);
+    if (way) return way;
     if (!grid.solid(p)) {
       if (isStandHazard(n)) return { kind: "blocked", detail: "something sticky or prickly in the way" };
       continue; // air, or a plant it walks through

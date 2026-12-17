@@ -247,6 +247,8 @@ test("what a stuck walk says: the activity, water or not, never a name or a numb
   assert.equal(activityWords("walking to home"), "walking to home");
   assert.equal(activityWords("walking to the crafting table"), "walking to the crafting table");
   assert.equal(activityWords("walking to Sam2"), "walking to a player");
+  assert.equal(activityWords("walking to a place"), "walking to that spot");
+  assert.equal(stuckWords("dry", "walking to a place"), "no progress while walking to that spot");
   assert.equal(activityWords("bringing oak_log to Sam2"), "bringing items to a player");
   assert.equal(activityWords("guarding Sam2"), "guarding a player");
   assert.equal(activityWords("idle"), "walking");

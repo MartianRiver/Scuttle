@@ -4,7 +4,7 @@
 // or take apart something a player made.
 import { journal } from "../lib/journal";
 import { check, type Op } from "../lib/policy";
-import { BUILD_HEIGHT, MADE_RADIUS, isMade, type NameAt, type Pos } from "../lib/block-rules";
+import { BUILD_HEIGHT, MADE_RADIUS, isKit, isMade, type NameAt, type Pos } from "../lib/block-rules";
 
 export * from "../lib/block-rules";
 
@@ -26,6 +26,16 @@ export function madeBlocksNear(target: Pos, nameAt: NameAt): Pos[] {
   for (let dy = MADE_RADIUS + 1; dy <= BUILD_HEIGHT; dy++)
     for (let dx = -1; dx <= 1; dx++) for (let dz = -1; dz <= 1; dz++) look(dx, dy, dz);
   return found;
+}
+
+// a made block in a cell a plan means to dig. A player's is refused. The body's own kit is left alone, and the words say
+// so and what to do, since digging it would drop the chest's items or lose the table. Anything else of its own (a torch,
+// scaffolding) is dug like the rock around it, as the policy lets it.
+export function madeInWay(p: Pos, name: string): { kind: "refused" | "blocked"; detail: string } | null {
+  if (!isMade(name)) return null;
+  if (!journal.ownAt(p, name) && !journal.restoredAt(p, name)) return { kind: "refused", detail: "something a player built is in the way" };
+  if (!isKit(name)) return null;
+  return { kind: "blocked", detail: `its own ${name.replace(/_/g, " ")} is in the way, pick it up first or go another way` };
 }
 
 export function safeToDig(target: Pos, nameAt: NameAt, stand?: Pos, opts: DigOpts = {}): boolean {
