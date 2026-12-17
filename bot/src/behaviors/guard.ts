@@ -1,8 +1,10 @@
 import type { Bot } from "mineflayer";
 import { goals } from "mineflayer-pathfinder";
 import { logger } from "../lib/logger";
+import { stackFor } from "../lib/stacks";
 import { setStatus } from "../lib/status";
 import { noHooks, type ReflexHooks } from "./reflex-words";
+import { bestWeapon } from "./stance";
 import { rconConfigured, sendRcon } from "../lib/rcon";
 
 const log = logger("guard");
@@ -157,9 +159,7 @@ function clearChase(bot: Bot): void {
 async function equipWeapon(bot: Bot): Promise<void> {
   const items = bot.inventory.items();
   const tiers = ["netherite", "diamond", "iron", "stone", "golden", "wooden"];
-  const weapon = tiers
-    .map((tier) => items.find((item) => item.name === `${tier}_sword`))
-    .find(Boolean)
-    ?? tiers.map((tier) => items.find((item) => item.name === `${tier}_axe`)).find(Boolean);
+  const name = [...tiers.map((t) => `${t}_sword`), ...tiers.map((t) => `${t}_axe`)].find((n) => items.some((i) => i.name === n)) ?? bestWeapon(items.map((i) => i.name));
+  const weapon = name ? stackFor(bot, name) : undefined;
   if (weapon) await bot.equip(weapon, "hand");
 }

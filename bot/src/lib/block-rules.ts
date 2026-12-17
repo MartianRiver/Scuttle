@@ -72,6 +72,9 @@ const MADE = [
 // geodes are natural and smooth_basalt is nothing else
 export const isMade = (name: string): boolean => name !== "smooth_basalt" && MADE.some((re) => re.test(name));
 
+// what the body sets down to work at: breaking one loses a place to work, or what is in it
+export const isKit = (name: string): boolean => /^(crafting_table|furnace|chest|\w+_bed)$/.test(name);
+
 export const MADE_RADIUS = 3;
 // a shaft under a house, a roof or a bridge: a made block this far above, or beside that column
 export const BUILD_HEIGHT = 12;

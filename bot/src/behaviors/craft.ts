@@ -12,9 +12,10 @@ import { craftItem, inventoryReply, itemCount } from "../lib/inventory";
 import { logger } from "../lib/logger";
 import { setStatus } from "../lib/status";
 import { isOverworld } from "../senses/observe";
-import { MAX_CRAFT, craftsFor, describe, isPlanks, pickRecipe, type Counts, type RecipeLite } from "./craft-plan";
+import { MAX_CRAFT, craftsFor, describe, isPlanks, pickRecipe, planChain, type Chain, type ChainStep, type Counts, type RecipeLite } from "./craft-plan";
 import { TaskError } from "./fail";
-import { pickUpBlock, put } from "./put";
+import { setTableDown } from "./table-nook";
+import { pickUpBlock } from "./put";
 import type { MineCtx } from "./mine";
 import { walkWithin } from "./walk";
 
@@ -90,8 +91,28 @@ const inReachOf = (bot: Bot, b: Block) => bot.entity.position.offset(0, 1.62, 0)
 
 const words = (c: Counts) => `short of ${Object.keys(c).join(" and ")}`;
 
+// the recipes of any item by name, kept for one craft (the planner asks for the same few again and again)
+function recipesByName(bot: Bot): (name: string) => RecipeLite[] {
+  const seen = new Map<string, RecipeLite[]>();
+  return (name) => {
+    let lites = seen.get(name);
+    if (!lites) {
+      const def = bot.registry.itemsByName[name];
+      lites = def ? recipesOf(bot, def.id).map((r) => r.lite) : [];
+      seen.set(name, lites);
+    }
+    return lites;
+  };
+}
+
+// a table that is already there for it: in reach, carried (where placing is on), or one of its own or the base's
+const tableToHand = (bot: Bot): boolean =>
+  nearTable(bot) !== null || (config.placement && itemCount(bot, "crafting_table") > 0) || ownTable(bot) !== null || baseTable(bot) !== null;
+
 // Throws its reason as the message: no_recipe, missing (with what is missing), no_table, craft_failed, stuck.
-export async function craft(bot: Bot, ctx: MineCtx, item: string, count = 1): Promise<void> {
+// What the recipe needs and the pack does not hold is made first when it can be (logs to planks to sticks, a table from
+// planks); `nested` is such a step, whose own plan is already complete.
+export async function craft(bot: Bot, ctx: MineCtx, item: string, count = 1, nested = false): Promise<void> {
   const def = bot.registry.itemsByName[item];
   if (!def) throw new TaskError("unknown_item");
   const all = recipesOf(bot, def.id);
@@ -109,6 +130,27 @@ export async function craft(bot: Bot, ctx: MineCtx, item: string, count = 1): Pr
     const missing = describe(item, pick, heldBy(bot), bestPlanks(bot), times).missing;
     throw new TaskError("missing", words(missing), missing);
   };
+
+  let steps: ChainStep[] = [];
+  if (!nested) {
+    const recipesFor = recipesByName(bot);
+    const { pick } = choose();
+    let chain: Chain = pick.fits ? { recipe: pick.recipe, steps: [], lacks: {} } : planChain(item, wanted, heldBy(bot), recipesFor);
+    if (Object.keys(chain.lacks).length > 0) throw new TaskError("missing", words(chain.lacks), chain.lacks);
+    // no table anywhere and none to carry: one is made from planks too, if that leaves enough for the rest
+    if (chain.recipe?.table && config.placement && !tableToHand(bot)) {
+      const withTable = planChain(item, wanted, heldBy(bot), recipesFor, true);
+      const lacks = withTable.lacks;
+      if (Object.keys(lacks).length === 0) chain = withTable;
+      else if (!lacks.crafting_table) throw new TaskError("missing", words(lacks), lacks);
+    }
+    steps = chain.steps;
+  }
+  for (const step of steps) {
+    ctx.checkStop();
+    log.info("crafting on the way", { item: step.item, count: step.count });
+    await craft(bot, ctx, step.item, step.count, true);
+  }
   refuseIfShort(); // before any walking
 
   let table: Block | null = null;
@@ -117,7 +159,7 @@ export async function craft(bot: Bot, ctx: MineCtx, item: string, count = 1): Pr
     table = nearTable(bot);
     if (!table && config.placement && itemCount(bot, "crafting_table") > 0) {
       // carrying one beats a walk home: set it down here, craft, pick it up
-      field = (await put(bot, ctx, "crafting_table", { word: "here" })).at;
+      field = await setTableDown(bot, ctx);
       table = bot.blockAt(field);
     }
     table ??= ownTable(bot) ?? baseTable(bot);

@@ -82,12 +82,48 @@ test("food: the best in the chest first, up to the count, and the shortfall is a
   assert.deepEqual(plan("food", { bread: 3 }, { bread: 2 }, { count: 8 })[0].lacks, { food: 3 });
 });
 
-test("a kit is a spare pickaxe, torches and food in one plan, each on what the one before leaves", () => {
+test("a kit is a spare pickaxe, a sword, torches and food in one plan, each on what the one before leaves", () => {
   const parts = plan("kit", { stone_pickaxe: 1, cobblestone: 3, stick: 4, coal: 1, bread: 4 }, { torch: 9, cooked_beef: 20 }, { good: 1 });
-  assert.deepEqual(parts.map((p) => p.what), ["pickaxe", "torches", "food"]);
+  assert.deepEqual(parts.map((p) => p.what), ["pickaxe", "sword", "torches", "food"]);
   // the spare takes two of the four sticks, so the torches find none over the reserve: they take the chest's nine and lack the rest
   assert.deepEqual(stepsOf(parts), ["craft stone_pickaxe 1", "take torch 9", "take cooked_beef 12"]);
-  assert.deepEqual(parts.map((p) => p.lacks), [{}, { coal: 1, stick: 2 }, {}]);
+  // the spare took the cobblestone too, so the sword lacks two
+  assert.deepEqual(parts.map((p) => p.lacks), [{}, { cobblestone: 2 }, { coal: 1, stick: 2 }, {}]);
+});
+
+test("logs become planks become sticks for the pickaxe, and the plan says so in order", () => {
+  const [p] = plan("pickaxe", { cobblestone: 3, oak_log: 1 });
+  assert.deepEqual(stepsOf([p]), ["craft oak_planks 4", "craft stick 4", "craft stone_pickaxe 1"]);
+  assert.deepEqual(p.lacks, {});
+  // planks short by one craft: only the difference is made, from the log of the same wood
+  assert.deepEqual(stepsOf(plan("pickaxe", { cobblestone: 3, oak_log: 2, birch_planks: 1 })), ["craft oak_planks 4", "craft stick 4", "craft stone_pickaxe 1"]);
+  // a stripped log and a wood block count too, of their own wood
+  assert.deepEqual(stepsOf(plan("pickaxe", { cobblestone: 3, stripped_birch_log: 1 })), ["craft birch_planks 4", "craft stick 4", "craft stone_pickaxe 1"]);
+  // the wood with the most is the one used
+  assert.deepEqual(stepsOf(plan("pickaxe", { cobblestone: 3, oak_log: 1, spruce_log: 3 }))[0], "craft spruce_planks 4");
+});
+
+test("without any wood the stick is still what it lacks, and a stone shortage is named alone when wood is there", () => {
+  assert.deepEqual(plan("pickaxe", { cobblestone: 3 })[0].lacks, { stick: 2 });
+  const [few] = plan("pickaxe", { cobblestone: 1, oak_log: 1 });
+  assert.deepEqual(few.steps, []);
+  assert.deepEqual(few.lacks, { cobblestone: 2 });
+});
+
+test("sticks for a spare pickaxe and for torches come from the same logs, planks first", () => {
+  const parts = plan("kit", { stone_pickaxe: 1, cobblestone: 3, coal: 1, oak_log: 1, torch: 15, bread: 16 }, {}, { good: 1 });
+  assert.deepEqual(stepsOf(parts), ["craft oak_planks 4", "craft stick 4", "craft stone_pickaxe 1", "craft stick 4", "craft torch 4"]);
+  assert.deepEqual(parts.map((p) => p.lacks), [{}, { cobblestone: 2 }, {}, {}]); // the two planks the pickaxe left are the torches' sticks
+});
+
+test("torches make the sticks they lack from logs, but never past the coal they have", () => {
+  const [t] = plan("torches", { coal: 1, oak_log: 1 });
+  assert.deepEqual(stepsOf([t]), ["craft oak_planks 4", "craft stick 4", "craft torch 4"]);
+  // the reserve of two sticks stays: four sticks made leave two to spend; sixteen torches asked, four made
+  assert.deepEqual(t.lacks, { coal: 3, stick: 2 });
+  const coalless = plan("torches", { oak_log: 3 })[0];
+  assert.deepEqual(coalless.steps, []);
+  assert.deepEqual(coalless.lacks, { coal: 4 });
 });
 
 // ---- the wire ----
@@ -112,4 +148,26 @@ test("the adapter builds ensure and refuses what the body would", () => {
   assert.equal(buildIntent("ensure", { what: "gold" }).ok, false);
   assert.equal(buildIntent("ensure", { what: "kit", count: 3 }).ok, false);
   assert.equal(buildIntent("craft", { item: "torch", what: "kit" }).ok, false);
+});
+
+test("a sword: the best in the chest is taken, else stone from two cobblestone and a stick, iron from two ingots", () => {
+  assert.deepEqual(stepsOf(plan("sword", {}, { stone_sword: 1, iron_sword: 1, wooden_sword: 1 })), ["take iron_sword 1"]);
+  assert.deepEqual(stepsOf(plan("sword", { cobblestone: 2, stick: 1 })), ["craft stone_sword 1"]);
+  assert.deepEqual(stepsOf(plan("sword", { iron_ingot: 2, stick: 1, cobblestone: 9 })), ["craft iron_sword 1"]);
+  assert.deepEqual(stepsOf(plan("sword", { cobblestone: 2, oak_planks: 2 })), ["craft stick 4", "craft stone_sword 1"]);
+});
+
+test("a sword with life left is not made again, and what it lacks is told", () => {
+  assert.deepEqual(plan("sword", { cobblestone: 9, stick: 4 }, {}, { swords: 1 })[0].steps, []);
+  const [none] = plan("sword", { cobblestone: 1 });
+  assert.deepEqual(none.steps, []);
+  assert.equal(lacksWords(none.lacks), "short of cobblestone and stick");
+});
+
+test("a kit has a sword after the pickaxes and before the torches, and the pickaxes keep their sticks", () => {
+  const parts = plan("kit", { cobblestone: 8, stick: 5, coal: 4 });
+  assert.deepEqual(parts.map((p) => p.what), ["pickaxe", "sword", "torches", "food"]);
+  assert.deepEqual(stepsOf(parts).slice(0, 3), ["craft stone_pickaxe 1", "craft stone_pickaxe 1", "craft stone_sword 1"]);
+  assert.deepEqual(parts[0].lacks, {});
+  assert.deepEqual(parts[1].lacks, {});
 });

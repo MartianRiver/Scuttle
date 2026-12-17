@@ -12,6 +12,7 @@ import { placeBlock } from "../lib/place-block";
 import { logger } from "../lib/logger";
 import { safeMovements } from "../lib/movement";
 import { setStatus } from "../lib/status";
+import { equipForBlock } from "../lib/stacks";
 import { madeBlocksNear, type Pos } from "./dig-safety";
 import { chooseFacing, depthWords, digStatus, facingsFrom, MAX_DEPTH_STEPS, MAX_STEPS, numberWords, planStep, type Facing, type Grid, type StepOpts } from "./dig-down-plan";
 import { FALL_SCAN, isFalling } from "../lib/block-rules";
@@ -64,7 +65,7 @@ export async function breakBlock(bot: Bot, ctx: MineCtx, p: Pos, requireHarvest 
       const block = bot.blockAt(at);
       if (!block || block.boundingBox !== "block") return;
       try {
-        await bot.tool.equipForBlock(block, { requireHarvest });
+        await equipForBlock(bot, block, { requireHarvest });
       } catch {
         // bare hands then
       }

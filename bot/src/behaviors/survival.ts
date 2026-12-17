@@ -1,5 +1,6 @@
 import type { Bot } from "mineflayer";
 import { logger } from "../lib/logger";
+import { stackFor } from "../lib/stacks";
 import { getStatus, setStatus } from "../lib/status";
 import { fleeClearance, isFleeing } from "./defence";
 import { isFalling } from "./fall";
@@ -59,7 +60,7 @@ export async function eatIfSafe(bot: Bot): Promise<void> {
   if (!item) return;
 
   eating = true;
-  const held = bot.heldItem?.type ?? null;
+  const held = bot.heldItem?.name ?? null;
   const task = getStatus().task;
   const meal = `eating ${item.name}`;
   let ok = false;
@@ -79,9 +80,8 @@ export async function eatIfSafe(bot: Bot): Promise<void> {
     eating = false;
     hooks.ended({ what: "eating", ok });
     // a reflex that took the body mid-meal has already chosen what to hold and what the status says
-    if (calm(bot) && held !== null && bot.heldItem?.type !== held && bot.inventory.items().some((i) => i.type === held)) {
-      await bot.equip(held, "hand").catch(() => {});
-    }
+    const back = held !== null && bot.heldItem?.name !== held ? stackFor(bot, held) : undefined;
+    if (calm(bot) && back) await bot.equip(back, "hand").catch(() => {});
     if (getStatus().task === meal) await setStatus({ task });
   }
 }

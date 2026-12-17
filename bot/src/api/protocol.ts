@@ -212,7 +212,7 @@ export function parseFrame(raw: string): Parsed {
     case "ensure":
       if (!onlyKeys(m, ["type", "id", "intent", "what", "count"])) return bad;
       if (!(ENSURE_WHATS as readonly unknown[]).includes(m.what) || !countIn(m.count, 64)) return bad;
-      if (m.what === "kit" && m.count !== undefined) return bad; // a kit is fixed: a spare pickaxe, sixteen torches, sixteen food
+      if ((m.what === "kit" || m.what === "sword") && m.count !== undefined) return bad; // fixed: a kit is a spare pickaxe, a sword, sixteen torches, sixteen food
       return { ok: true, msg: m as ClientMsg };
     case "undo":
       if (!onlyKeys(m, ["type", "id", "intent", "job"])) return bad;

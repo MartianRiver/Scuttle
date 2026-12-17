@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { findBank } from "../src/behaviors/bank";
-import { PRESSED, STALL_MS, watchFlee } from "../src/behaviors/danger";
+import { HURT, PRESSED, STALL_MS, watchFlee } from "../src/behaviors/danger";
 import { starvingStep, mayEatWhileFleeing } from "../src/behaviors/food";
 import { Closing, type Cell, type Grid } from "../src/behaviors/hazard";
 import { GATE_MS, HurtGate, hurtCause, type HurtContext } from "../src/behaviors/hurt";
@@ -49,15 +49,50 @@ test("flee watchdog: a threat that stays far off does not corner the body, but b
   assert.equal(w.cornered, true);
 });
 
+test("flee watchdog: running back and forth down a corridor while being shot is cornered, though it covers ground", () => {
+  // the dead-end skeleton run of 2026-12-18: near never beats the first mark, the body passes the skeleton and goes 10 blocks each way
+  let w = watchFlee(null, 7, 14, at(54, 0), 0);
+  w = watchFlee(w.watch, 9.2, 14, at(52, 0), 500);
+  let cornered = false;
+  for (let t = 1000; t <= 12_000 && !cornered; t += 250) {
+    const phase = (t / 4000) * Math.PI * 2;
+    const hp = t > 2500 && t < 3000 ? 12 : 14; // one arrow, then regen: only the low-water mark remembers it
+    w = watchFlee(w.watch, 3 + 3 * Math.cos(phase), hp, at(56 + 5 * Math.sin(phase), 0), t);
+    cornered = w.cornered;
+  }
+  assert.equal(cornered, true);
+});
+
+test("flee watchdog: the same corridor run with no hit taken is left alone, and a hit below HURT does not tip a run that covers ground", () => {
+  let w = watchFlee(null, 7, 20, at(54, 0), 0);
+  for (let t = 250; t <= 20_000; t += 250) {
+    const phase = (t / 4000) * Math.PI * 2;
+    w = watchFlee(w.watch, 3 + 3 * Math.cos(phase), t > 6000 ? 20 - (HURT - 1) : 20, at(56 + 5 * Math.sin(phase), 0), t);
+    assert.equal(w.cornered, false);
+  }
+});
+
+test("flee watchdog: hurt while covering ground with the threat still far off is not cornered", () => {
+  let w = watchFlee(null, 12, 20, at(0, 0), 0);
+  for (let t = 250; t <= 20_000; t += 250) {
+    const phase = (t / 4000) * Math.PI * 2;
+    w = watchFlee(w.watch, 11 + Math.cos(phase), t > 1000 ? 16 : 20, at(8 * Math.sin(phase), 8 * Math.cos(phase)), t);
+    assert.equal(w.cornered, false);
+  }
+});
+
 const me = (over: Partial<Fighter> = {}): Fighter => ({ health: 20, weapon: null, armour: 0, x: 0, y: 0, z: 0, ...over });
 const mob = (name: string, x: number) => ({ name, x, y: 0, z: 0 });
 
-test("cornered: fights plain melee mobs whatever the odds, lets go when a creeper or skeleton is among them", () => {
+test("cornered: fights plain melee mobs and shooters whatever the odds, lets go when a creeper is among them", () => {
   const s = corneredStance(me(), [mob("zombie", 5), mob("zombie", 2)]);
   assert.deepEqual(s, { act: "fight", target: mob("zombie", 2) });
   assert.deepEqual(corneredStance(me({ health: 5 }), [mob("spider", 2)]), { act: "fight", target: mob("spider", 2) });
   assert.equal(corneredStance(me(), [mob("zombie", 2), mob("creeper", 3)]), null);
-  assert.equal(corneredStance(me(), [mob("skeleton", 3)]), null);
+  assert.deepEqual(corneredStance(me(), [mob("skeleton", 3)]), { act: "fight", target: mob("skeleton", 3) });
+  assert.deepEqual(corneredStance(me({ health: 3, weapon: "stone_pickaxe" }), [mob("skeleton", 7), mob("zombie", 4)]), { act: "fight", target: mob("zombie", 4) });
+  assert.equal(corneredStance(me(), [mob("skeleton", 3), mob("creeper", 5)]), null);
+  assert.equal(corneredStance(me(), [mob("enderman", 3)]), null);
 });
 
 const cx = (over: Partial<HurtContext> = {}): HurtContext => ({ hazard: null, burning: false, drowning: false, falling: false, mobs: [], food: 20, ...over });

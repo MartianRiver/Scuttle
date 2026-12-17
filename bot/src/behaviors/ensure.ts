@@ -42,19 +42,27 @@ function goodPickaxes(bot: Bot): number {
     .reduce((n, i) => n + i.count, 0);
 }
 
+// swords it carries that still have life in them
+function goodSwords(bot: Bot): number {
+  return bot.inventory
+    .items()
+    .filter((i) => i.name.endsWith("_sword") && i.maxDurability && durabilityLeft(i.durabilityUsed ?? 0, i.maxDurability) >= GOOD_LEFT)
+    .reduce((n, i) => n + i.count, 0);
+}
+
 function foodsOf(bot: Bot): Record<string, number> {
   const table = foodTable(bot);
   return Object.fromEntries(Object.entries(table).filter(([name]) => restockable(name, table)).map(([name, f]) => [name, f.points]));
 }
 
-const NAMES: Record<Part["what"], string> = { pickaxe: "a pickaxe", torches: "torches", food: "food" };
+const NAMES: Record<Part["what"], string> = { pickaxe: "a pickaxe", sword: "a sword", torches: "torches", food: "food" };
 
 // Throws what `take` and `craft` throw (none_stashed, missing, no_table ...) when a step fails, and `missing` with what is
 // still lacking when the plan could not be finished, after doing as much of it as it could. Returns what it has.
 export async function ensure(bot: Bot, ctx: MineCtx, what: EnsureWhat, count?: number): Promise<{ detail: string }> {
   const chest = chestFor(bot);
   const inChest = chest ? await peekChest(bot, ctx, chest) : ({} as Counts);
-  const parts = planEnsure({ what, count, pack: carried(bot), chest: inChest, good: goodPickaxes(bot), foods: foodsOf(bot) });
+  const parts = planEnsure({ what, count, pack: carried(bot), chest: inChest, good: goodPickaxes(bot), swords: goodSwords(bot), foods: foodsOf(bot) });
 
   const lacks: Counts = {};
   let failure: TaskError | null = null;

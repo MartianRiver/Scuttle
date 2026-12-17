@@ -10,6 +10,7 @@ import { itemCount } from "../lib/inventory";
 import { dig, inReach, pickUp } from "../lib/collect";
 import { safeMovements } from "../lib/movement";
 import { setStatus } from "../lib/status";
+import { equipForBlock } from "../lib/stacks";
 import { logger } from "../lib/logger";
 import { isLiquid, isStandHazard, madeBlocksNear, safeToDig, standOk, type NameAt, type Pos } from "./dig-safety";
 import { NoDigMap, noteMade } from "./no-dig";
@@ -164,7 +165,7 @@ export async function mineBlock(bot: Bot, ctx: MineCtx, spec: MineSpec, pick: Pi
   const onStair = stairFloor(bot, pick.pos, feet);
   if (!live || !isTarget(spec, live.name) || !inReach(bot, pick.pos) || !safeToDig(pick.pos, nameAtOf(bot), onStair ? undefined : feet)) return;
   try {
-    await bot.tool.equipForBlock(live, { requireHarvest: true });
+    await equipForBlock(bot, live, { requireHarvest: true });
   } catch {
     return; // bare hands, or too weak a pickaxe, break it and drop nothing
   }

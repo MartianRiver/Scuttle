@@ -47,12 +47,16 @@ export function judge(samples: Sample[], now: number, ctx: Context): Verdict {
 
 // ---- how a stuck walk is described to the mind: words only, never a player's name or a number ----
 
+// the status of a walk to a cell (go_to x, y, z); activityWords says it as a spot
+export const SPOT_STATUS = "walking to a place";
+
 // what the body was doing, from its status text
 export function activityWords(status: string): string {
   const s = status.replace(/\d+/g, "").trim();
   if (s === "" || s === "idle") return "walking";
   if (s.startsWith("walking to ")) {
     const rest = s.slice("walking to ".length);
+    if (s === SPOT_STATUS) return "walking to that spot"; // go_to x, y, z
     return rest === "home" || rest.startsWith("the ") ? s : "walking to a player";
   }
   if (s.startsWith("bringing ")) return "bringing items to a player";

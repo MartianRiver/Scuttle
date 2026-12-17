@@ -5,6 +5,7 @@ import { goals, Movements } from "mineflayer-pathfinder";
 import { logger } from "../lib/logger";
 import { pacing, reactionDelay } from "../lib/pacing";
 import { safeMovements } from "../lib/movement";
+import { stackFor } from "../lib/stacks";
 import { setStatus } from "../lib/status";
 import { isGuardFighting } from "./guard";
 import { callout, followWard, wardName, wardPosition } from "./escort";
@@ -92,9 +93,9 @@ function reachTo(bot: Bot, e: Entity): number {
 }
 
 async function equip(bot: Bot, weapon: string | null): Promise<void> {
-  if (!weapon || equipping || bot.heldItem?.name === weapon) return;
-  const item = bot.inventory.items().find((i) => i.name === weapon);
-  if (!item) return;
+  if (!weapon || equipping) return;
+  const item = stackFor(bot, weapon);
+  if (!item || item === bot.heldItem) return;
   equipping = true;
   try {
     await bot.equip(item, "hand");
@@ -122,9 +123,9 @@ export function startDefence(bot: Bot, interrupt: () => void, hooks: ReflexHooks
     }
   };
 
-  // close in on the target if it is near and inside the leash, else wait for it; swing when the
-  // weapon has charged
-  const fight = (target: Mob, ward: Ward | null): void => {
+  // close in on the target if it is near and inside the leash (or the body is cornered), else wait for it; swing when
+  // the weapon has charged
+  const fight = (target: Mob, ward: Ward | null, forced: boolean): void => {
     lastTarget = null;
     const e = target.id !== undefined ? bot.entities[target.id] : undefined;
     if (!e) return;
@@ -136,7 +137,8 @@ export function startDefence(bot: Bot, interrupt: () => void, hooks: ReflexHooks
     if (choice !== "wait") void equip(bot, weapon);
     const far = Math.hypot(e.position.x - bot.entity.position.x, e.position.z - bot.entity.position.z);
     const fromAnchor = anchor ? Math.hypot(e.position.x - anchor.x, e.position.z - anchor.z) : 0;
-    if (far <= chaseFor(target.name, ward !== null) && fromAnchor <= leashFor(target.name, ward !== null, LEASH, GUARD.leash)) {
+    // cornered, there is nowhere to wait: a shooter at range is closed on whatever the chase and the leash say
+    if (forced || (far <= chaseFor(target.name, ward !== null) && fromAnchor <= leashFor(target.name, ward !== null, LEASH, GUARD.leash))) {
       if (chasing !== e.id) {
         bot.pathfinder.setMovements((movements ??= safeMovements(bot)));
         bot.pathfinder.setGoal(new goals.GoalFollow(e, 1), true);
@@ -256,7 +258,7 @@ export function startDefence(bot: Bot, interrupt: () => void, hooks: ReflexHooks
       if (first) hooks.started({ what: "mobs", why: words });
       else hooks.changed({ what: "mobs", why: words });
     }
-    if (stance.act === "fight") fight(stance.target, ward);
+    if (stance.act === "fight") fight(stance.target, ward, cornered);
     else flee(self, threats);
   };
 

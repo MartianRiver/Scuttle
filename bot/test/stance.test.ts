@@ -130,3 +130,85 @@ test("the sweep guard protects players only when not guarding", () => {
   assert.equal(isBystander("passive", "villager", true), true);
   assert.equal(isBystander("hostile", "zombified_piglin", true), true);
 });
+
+// --- a pickaxe or shovel as the only weapon ---
+
+import { toolVerdict, WEAPONS } from "../src/behaviors/stance";
+
+test("a pickaxe is a weapon only when nothing made for fighting is in the pack", () => {
+  assert.equal(bestWeapon(["stone_pickaxe"]), "stone_pickaxe");
+  assert.equal(bestWeapon(["iron_pickaxe", "diamond_pickaxe", "dirt"]), "diamond_pickaxe");
+  assert.equal(bestWeapon(["netherite_pickaxe", "wooden_sword"]), "wooden_sword");
+  assert.equal(bestWeapon(["diamond_pickaxe", "wooden_axe"]), "wooden_axe");
+  assert.equal(bestWeapon(["iron_pickaxe", "stone_shovel"]), "iron_pickaxe");
+  assert.equal(bestWeapon(["wooden_hoe", "diamond_hoe"]), null, "a hoe does not beat a fist");
+});
+
+test("a tool does not stand in for a sword the sweep guard put away", () => {
+  assert.equal(weaponFor(["iron_sword", "iron_pickaxe"], true), "wait");
+  assert.equal(weaponFor(["iron_sword", "iron_pickaxe", "stone_axe"], true), "stone_axe");
+  assert.equal(weaponFor(["iron_pickaxe"], true), "iron_pickaxe", "a pickaxe does not sweep");
+});
+
+test("a stone pickaxe fights one zombie only at good health, and a better one from lower", () => {
+  const zombie = [mob("zombie", 3)];
+  const stone = (health: number) => chooseStance(me({ weapon: "stone_pickaxe", health }), zombie, false).act;
+  assert.equal(stone(20), "fight");
+  assert.equal(stone(18), "fight");
+  assert.equal(stone(16), "flee");
+  assert.equal(chooseStance(me({ weapon: "iron_pickaxe", health: 16 }), zombie, false).act, "fight");
+  assert.equal(chooseStance(me({ weapon: "wooden_pickaxe", health: 20 }), zombie, false).act, "flee", "8 seconds of a zombie is too long");
+  assert.equal(chooseStance(me({ weapon: "diamond_pickaxe", health: 14 }), zombie, false).act, "fight");
+});
+
+test("a pickaxe says why it runs, in numbers a mind can read", () => {
+  const s = chooseStance(me({ weapon: "stone_pickaxe", health: 14 }), [mob("zombie", 3)], false);
+  assert.equal(s.act, "flee");
+  assert.match(s.act === "flee" ? s.why : "", /zombie would take 6 s with a stone_pickaxe and cost about 7 health/);
+});
+
+test("a pickaxe is not asked again once the fight is under way, it carries on down to the retreat", () => {
+  assert.equal(chooseStance(me({ weapon: "stone_pickaxe", health: 10 }), [mob("zombie", 3)], true).act, "fight");
+  assert.equal(chooseStance(me({ weapon: "stone_pickaxe", health: 7 }), [mob("zombie", 3)], true).act, "flee");
+});
+
+test("a pickaxe runs from a crowd, even a pair, even when under way", () => {
+  assert.equal(chooseStance(me({ weapon: "diamond_pickaxe" }), [mob("zombie", 3), mob("zombie", 4)], false).act, "flee");
+  assert.equal(chooseStance(me({ weapon: "diamond_pickaxe" }), [mob("zombie", 3), mob("zombie", 4)], true).act, "flee");
+  assert.equal(chooseStance(me({ weapon: "diamond_pickaxe" }), [mob("zombie", 3), mob("husk", 4), mob("spider", 5)], false).act, "flee");
+});
+
+test("a pickaxe still runs from a creeper and from the mobs that are never fought", () => {
+  assert.equal(chooseStance(me({ weapon: "netherite_pickaxe" }), [mob("creeper", 6)], false).act, "flee");
+  assert.equal(chooseStance(me({ weapon: "netherite_pickaxe" }), [mob("witch", 6)], false).act, "flee");
+  assert.equal(chooseStance(me({ weapon: "netherite_pickaxe" }), [mob("enderman", 6)], false).act, "flee");
+});
+
+test("a pickaxe fights a lone skeleton only when the numbers allow", () => {
+  const skel = [mob("skeleton", 5)];
+  assert.equal(chooseStance(me({ weapon: "stone_pickaxe", health: 20 }), skel, false).act, "fight");
+  assert.equal(chooseStance(me({ weapon: "stone_pickaxe", health: 15 }), skel, false).act, "flee");
+  assert.equal(chooseStance(me({ weapon: "iron_pickaxe", health: 14 }), skel, false).act, "fight");
+  assert.equal(chooseStance(me({ weapon: "iron_pickaxe", health: 13 }), skel, false).act, "flee", "the old skeleton floor still holds");
+  assert.equal(chooseStance(me({ weapon: "diamond_pickaxe" }), [mob("skeleton", 5), mob("skeleton", -5)], false).act, "flee");
+  assert.equal(chooseStance(me({ weapon: "diamond_pickaxe" }), [mob("pillager", 12)], false).act, "flee", "24 health of crossbow is too much for a pick");
+});
+
+test("armour makes a pickaxe fight cheaper", () => {
+  const zombie = [mob("zombie", 3)];
+  assert.equal(chooseStance(me({ weapon: "stone_pickaxe", health: 16 }), zombie, false).act, "flee");
+  assert.equal(chooseStance(me({ weapon: "stone_pickaxe", health: 16, armour: 10 }), zombie, false).act, "fight");
+});
+
+test("a sword or axe is never asked: the gate leaves their stance as it was", () => {
+  assert.equal(toolVerdict(me({ weapon: "wooden_sword", health: 12 }), mob("zombie", 3), 2, false), null);
+  assert.equal(toolVerdict(me({ weapon: "wooden_axe", health: 12 }), mob("skeleton", 3), 1, false), null);
+  assert.equal(chooseStance(me({ weapon: "wooden_sword", health: 12 }), [mob("zombie", 3), mob("zombie", 4)], false).act, "fight");
+  assert.equal(chooseStance(me({ weapon: "wooden_axe", health: 14 }), [mob("skeleton", 5)], false).act, "fight");
+  assert.equal(chooseStance(me({ weapon: "copper_sword", health: 12 }), [mob("zombie", 3)], false).act, "fight");
+  assert.ok(WEAPONS.copper_sword && WEAPONS.copper_axe);
+});
+
+test("guarding is not gated: the ward is worth a worse fight", () => {
+  assert.equal(guarding(me({ weapon: "wooden_pickaxe", health: 12 }), [mob("zombie", 3)]).act, "fight");
+});

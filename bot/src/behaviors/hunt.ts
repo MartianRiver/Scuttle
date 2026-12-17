@@ -7,6 +7,7 @@ import { goals } from "mineflayer-pathfinder";
 import { Vec3 } from "vec3";
 import { pickUp } from "../lib/collect";
 import { mobState, reachTo } from "../lib/mobs";
+import { stackFor } from "../lib/stacks";
 import { setStatus } from "../lib/status";
 import { TaskError } from "./fail";
 import type { MineCtx } from "./mine";
@@ -72,11 +73,10 @@ export async function hunt(bot: Bot, ctx: MineCtx, id: number): Promise<{ detail
     }
     // the weapon for this swing: a sword sweeps whatever stands beside the animal, so it is left in the pack then
     const wanted = huntWeapon(bot.inventory.items().map((i) => i.name), sweepsOther(bot, e), bestWeapon);
-    if ((bot.heldItem?.name ?? null) !== wanted) {
-      const item = bot.inventory.items().find((i) => i.name === wanted);
-      if (item) await bot.equip(item, "hand");
-      else await bot.unequip("hand");
-    }
+    const item = wanted ? stackFor(bot, wanted) : undefined;
+    if (item) {
+      if (item !== bot.heldItem) await bot.equip(item, "hand");
+    } else if (bot.heldItem) await bot.unequip("hand");
     weapon = wanted;
     await bot.lookAt(new Vec3(e.position.x, e.position.y + (e.height ?? 1) * 0.6, e.position.z), true);
     ctx.checkStop();
