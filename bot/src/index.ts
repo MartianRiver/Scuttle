@@ -25,6 +25,8 @@ import { startBedtime } from "./behaviors/bedtime";
 import { isGuardFighting, startGuard } from "./behaviors/guard";
 import { startBodyApi } from "./api";
 import { chatIntent } from "./api/chat";
+import { startLedger } from "./lib/ledger-start";
+import { setLedger } from "./lib/ledger-state";
 import { exitDelayMs, isDuplicateLogin } from "./lib/restart";
 import fs from "node:fs";
 import path from "node:path";
@@ -82,9 +84,13 @@ bot.loadPlugin(collectBlockPlugin);
 const api = startBodyApi(bot);
 stopTimers.push(api.close);
 
-bot.once("spawn", () => {
+bot.once("spawn", async () => {
   spawned = true;
   log.info("spawned", { position: bot.entity.position, version: bot.version });
+
+  // decided once, before anything can dig or place: the rules differ with the ledger on
+  await startLedger(bot).catch((err: Error) => log.warn("ledger start failed, it stays off", { message: err.message }));
+  stopTimers.push(() => setLedger(null));
 
   // collectblock stays loaded for bot.tool; its collect() would swap in default movements (dig and
   // build on) and never put ours back, so it gets none of its own

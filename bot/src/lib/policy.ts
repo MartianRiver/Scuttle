@@ -3,6 +3,7 @@
 // place-block.ts call it again at the moment of the change. The first refusal wins, in this order: unknown,
 // physical, provenance, made radius, zones, then what only a place has to pass.
 import { enclosureAt } from "./enclosure";
+import type { LedgerCell } from "./ledger-codec";
 import {
   fallingWhy,
   isFalling,
@@ -30,7 +31,8 @@ export type Op = {
 };
 export type Refusal = "unsafe" | "player_built" | "protected" | "unknown" | "not_allowed";
 export type Verdict = { ok: true } | { ok: false; reason: Refusal; detail: string };
-export type Provenance = "own" | "player" | "natural" | "unknown";
+// "old" is ledger ground players had built on before the plugin was installed: nothing there is told apart, so it is off limits
+export type Provenance = "own" | "player" | "natural" | "unknown" | "old";
 export type ZoneReason = "made" | "reverted" | "asked";
 
 export interface World {
@@ -44,6 +46,11 @@ export interface World {
   budgetLeft?: (job: string) => boolean;
   occupied?: (p: Pos) => boolean; // a player or mob stands in the cell (not the body itself)
   lightAt?: (p: Pos) => number | null; // 0 to 15, the brighter of sky and block light; null where it is not loaded
+  // the plugin's placed-block ledger, when it is on (lib/ledger-state.ts). Present, it is the rule for who built what and
+  // the made-name guess is off on fresh ground; absent, every rule is the name guess
+  ledger?: (p: Pos) => LedgerCell;
+  oldGround?: "strict" | "heuristic"; // with a ledger: strict (default) refuses old ground without a grant, heuristic uses the name guess there
+  bodyDug?: (p: Pos, op: Op) => boolean; // an undo putting back a cell the body itself dug: old ground allows that
 }
 
 export interface CheckOpts {
@@ -66,27 +73,62 @@ const WORDS = {
   made: "something a player built is too close",
   here: "a player built this",
   zone: "its digs were undone near there",
+  noLedger: "it cannot tell who built there",
+  old: "this is ground players built on; it needs someone to ask",
 };
+const AIR = /^(air|cave_air|void_air)$/;
 
-export function provenanceAt(pos: Pos, blockNow: string | null, world: Pick<World, "isOwn" | "zonesAt">): Provenance {
+export function provenanceAt(pos: Pos, blockNow: string | null, world: Pick<World, "isOwn" | "zonesAt" | "ledger" | "oldGround">): Provenance {
   if (blockNow === null) return "unknown";
   if (world.isOwn?.(pos, blockNow)) return "own";
-  if (isMade(blockNow) || world.zonesAt?.(pos).includes("made")) return "player";
-  return "natural";
+  if (!world.ledger) return isMade(blockNow) || world.zonesAt?.(pos).includes("made") ? "player" : "natural";
+  const cell = world.ledger(pos);
+  if (!cell.known) return "unknown";
+  if (cell.owner === "self") return "own";
+  if (cell.old && world.oldGround !== "heuristic") return "old";
+  // a cell that is air now was cleared since the ledger was read: whoever placed it, nothing stands there
+  if (cell.owner === "player" && !AIR.test(blockNow)) return "player";
+  if (world.zonesAt?.(pos).includes("made")) return "player";
+  return cell.old && isMade(blockNow) ? "player" : "natural";
 }
 
-// made blocks in the cube around `target`, and over it in its column; `skip` leaves out the ones that don't count
-export function madeNear(target: Pos, world: World, skip: (p: Pos) => boolean): boolean {
-  const madeAt = (dx: number, dy: number, dz: number): boolean => {
+export type MadeScan = "made" | "unknown" | null;
+
+// whether the block at `p` counts as something a player built, for the made radius. With the ledger that is what it
+// says (and on old ground the name guess too: the ledger cannot tell the old builds apart); without, the name guess
+export function builtAt(p: Pos, name: string, world: Pick<World, "ledger">): MadeScan {
+  if (!world.ledger) return isMade(name) ? "made" : null;
+  if (AIR.test(name)) return null;
+  const cell = world.ledger(p);
+  if (!cell.known) return "unknown";
+  if (cell.owner === "player") return "made";
+  return cell.old && isMade(name) ? "made" : null;
+}
+
+// built blocks in the cube around `target`, and over it in its column; `skip` leaves out the ones that don't count.
+// "unknown" when none is found but the ledger could not speak for a block in the way
+export function madeScan(target: Pos, world: World, skip: (p: Pos) => boolean): MadeScan {
+  let blind = false;
+  const look = (dx: number, dy: number, dz: number): boolean => {
     const p = { x: target.x + dx, y: target.y + dy, z: target.z + dz };
     const name = world.nameAt(p);
-    return name !== null && isMade(name) && !skip(p);
+    if (name === null) return false;
+    const built = builtAt(p, name, world);
+    if (built === null || skip(p)) return false;
+    if (built === "made") return true;
+    blind = true;
+    return false;
   };
   for (let dx = -MADE_RADIUS; dx <= MADE_RADIUS; dx++)
-    for (let dy = -MADE_RADIUS; dy <= MADE_RADIUS; dy++) for (let dz = -MADE_RADIUS; dz <= MADE_RADIUS; dz++) if (madeAt(dx, dy, dz)) return true;
-  for (let dy = MADE_RADIUS + 1; dy <= BUILD_HEIGHT; dy++) for (let dx = -1; dx <= 1; dx++) for (let dz = -1; dz <= 1; dz++) if (madeAt(dx, dy, dz)) return true;
-  return false;
+    for (let dy = -MADE_RADIUS; dy <= MADE_RADIUS; dy++) for (let dz = -MADE_RADIUS; dz <= MADE_RADIUS; dz++) if (look(dx, dy, dz)) return "made";
+  for (let dy = MADE_RADIUS + 1; dy <= BUILD_HEIGHT; dy++) for (let dx = -1; dx <= 1; dx++) for (let dz = -1; dz <= 1; dz++) if (look(dx, dy, dz)) return "made";
+  return blind ? "unknown" : null;
 }
+
+// for the callers that only need a yes: a build too close, or no way to tell
+export const madeNear = (target: Pos, world: World, skip: (p: Pos) => boolean): boolean => madeScan(target, world, skip) !== null;
+
+const noMade = (scan: Exclude<MadeScan, null>): Verdict => (scan === "made" ? no("player_built", WORDS.made) : no("unknown", WORDS.noLedger));
 
 function physical(pos: Pos, nameAt: NameAt, stand?: Pos, clearFalling = false, settling = false): Verdict | null {
   const around = SIX.map(([dx, dy, dz]) => nameAt({ x: pos.x + dx, y: pos.y + dy, z: pos.z + dz }));
@@ -115,11 +157,14 @@ function checkDig(op: Op, world: World, opts: CheckOpts): Verdict {
 
   const granted = (p: Pos): boolean => world.granted?.(p, op) === true;
   const prov = provenanceAt(op.pos, here, world);
+  if (prov === "unknown") return no("unknown", WORDS.noLedger);
+  if (prov === "old" && !granted(op.pos)) return no("player_built", WORDS.old);
   if (prov === "player" && !granted(op.pos)) return no("player_built", WORDS.here);
 
   // the body's own block is exempt at its own position and nowhere else
   const skip = (p: Pos): boolean => granted(p) || (world.isOwn?.(p, world.nameAt(p) ?? "") ?? false);
-  if (madeNear(op.pos, world, skip)) return no("player_built", WORDS.made);
+  const scan = madeScan(op.pos, world, skip);
+  if (scan) return noMade(scan);
 
   const kept = world.zonesAt?.(op.pos).some((z) => z !== "made") ?? false;
   if (kept && !granted(op.pos)) return no("protected", WORDS.zone);
@@ -186,7 +231,14 @@ function checkUse(op: Op, world: World): Verdict {
     if (above === null) return no("unknown", WORDS.unknown);
     if (!/^(air|cave_air|void_air)$/.test(above)) return no("not_allowed", "something grows or stands on it");
     if (!granted(op.pos)) {
-      if (madeNear(op.pos, world, (p) => granted(p) || own(p))) return no("player_built", WORDS.made);
+      if (world.ledger) {
+        const prov = provenanceAt(op.pos, here, world);
+        if (prov === "unknown") return no("unknown", WORDS.noLedger);
+        if (prov === "old") return no("player_built", WORDS.old);
+        if (prov === "player") return no("player_built", WORDS.here);
+      }
+      const scan = madeScan(op.pos, world, (p) => granted(p) || own(p));
+      if (scan) return noMade(scan);
       const field = enclosureAt({ x: op.pos.x, y: op.pos.y + 1, z: op.pos.z }, world.nameAt, (p, n) => world.isOwn?.(p, n) ?? false, FIELD_REACH);
       if (field.enclosed) return no("player_built", "it stands in a field or a building a player made");
       if ((world.zonesAt?.(op.pos).length ?? 0) > 0) return no("protected", WORDS.zone);
@@ -213,6 +265,8 @@ function checkPlace(op: Op, world: World, opts: CheckOpts): Verdict {
   const here = world.nameAt(op.pos);
   if (here === null || (op.against && world.nameAt(op.against) === null)) return no("unknown", WORDS.unknown);
   const prov = provenanceAt(op.pos, here, world);
+  if (prov === "unknown") return no("unknown", WORDS.noLedger);
+  if (prov === "old" && world.granted?.(op.pos, op) !== true && !world.bodyDug?.(op.pos, op)) return no("player_built", WORDS.old);
   if (prov === "player" && world.granted?.(op.pos, op) !== true) return no("player_built", WORDS.here);
 
   if (!op.block || !placeable(op.block) || (opts.strict && !handsPlaceable(op.block))) return no("not_allowed", "it does not set that block down");
@@ -223,7 +277,8 @@ function checkPlace(op: Op, world: World, opts: CheckOpts): Verdict {
   if (planting) return planting;
   if (opts.strict) {
     const skip = (p: Pos): boolean => world.granted?.(p, op) === true || (world.isOwn?.(p, world.nameAt(p) ?? "") ?? false);
-    if (madeNear(op.pos, world, skip)) return no("player_built", WORDS.made);
+    const scan = madeScan(op.pos, world, skip);
+    if (scan) return noMade(scan);
     if ((world.zonesAt?.(op.pos).length ?? 0) > 0 && world.granted?.(op.pos, op) !== true) return no("protected", WORDS.zone);
   }
   if (world.budgetLeft && !world.budgetLeft(op.job)) return no("not_allowed", "it has set down enough blocks for now");

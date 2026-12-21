@@ -34,6 +34,16 @@ export const config = {
     password: process.env.RCON_PASSWORD,
   },
 
+  // the plugin's placed-block ledger (lib/ledger-state.ts): on when RCON is set and the plugin answers, unless LEDGER=off.
+  // LEDGER=on requires it: it starts even if the plugin does not answer yet, and every cell reads unknown until it does.
+  // Old ground (chunks players had built on at install) is refused outright unless LEDGER_OLD_GROUND=heuristic, which
+  // treats it like fresh ground plus the made-name guess.
+  ledger: {
+    off: process.env.LEDGER === "off",
+    required: process.env.LEDGER === "on",
+    oldGround: (process.env.LEDGER_OLD_GROUND === "heuristic" ? "heuristic" : "strict") as "strict" | "heuristic",
+  },
+
   // body control API (src/api, API.md). Off unless a port and at least one token are set.
   api: {
     host: process.env.API_HOST ?? "127.0.0.1",
