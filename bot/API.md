@@ -108,7 +108,7 @@ or down, and a handle to point at it with.
 ```
 {"pos":{"x":412,"y":-50,"z":-18},"biome":"deep_dark"?,"under":"deepslate","light":7,
  "health":20,"food":20,"armor":7?,"time":"day|dusk|night|dawn","weather":"clear|rain|thunder",
- "where":"at home, on the surface|underground, several blocks down|in the Nether...","in":"water|deep_water|lava"?,
+ "where":"at home, on the surface|underground, several blocks down|in the Nether...","ground":"old ground: ...|it cannot tell who built here yet..."?,"in":"water|deep_water|lava"?,
  "held":"iron_pickaxe"|null,
  "inv":{"oak_log":42,"cobblestone":40},            counts per item, biggest first
  "tools":["iron_pickaxe 87%"],                       anything with durability, share left
@@ -149,6 +149,7 @@ or down, and a handle to point at it with.
   (it never reads the server's regions): kept for the bot's life, fading after 30 minutes, shared by `get_wood`,
   `get_stone` and `get_iron`. `d` is the distance to the place's edge (`here` inside it), `dir` the way to its middle.
   Nearby refusals merge into one bigger place. No handle: the body does not go there. Unlike `places` it is trimmed by the budget.
+- `ground` appears only with the plugin's placed-block ledger on (`lib/ledger.ts`; RCON set and `scuttle ledger status` answering at start, not `LEDGER=off`): `old ground: players built here before the ledger, so it digs and places nothing unless someone asks` where the chunk was already built on when the plugin was installed (unless `LEDGER_OLD_GROUND=heuristic`), `it cannot tell who built here yet, so it touches nothing` while the ledger has no fresh read of the chunk. Nothing otherwise. With the ledger on, a block it says a player placed is listed in `blocks` as `a player's chest` (stone, planks, anything), and the dig and place rules change: the ledger, not the block's name, says what a player built, so a stronghold's stone bricks are natural and a kid's plain stone is not. Refusals: `refused` (`player_built`) `a player built this` / `something a player built is too close` / `this is ground players built on; it needs someone to ask`; `blocked` (`unknown`) `it cannot tell who built there`. The body's own blocks (the journal's word) come up as before. Ledger off: every rule is as it was.
 - `where` is the body's level (`on the surface`, `underground`, `deep underground`, `high up`), with `at home, ` in front
   within 16 blocks of the bed, or the dimension (`in the Nether`) away from the overworld. With more than two solid blocks
   over its head (leaves, logs and a player's build over it do not count) it is `underground` at any height, followed by how far

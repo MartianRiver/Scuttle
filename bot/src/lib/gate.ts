@@ -8,6 +8,7 @@ import { TaskError } from "../behaviors/fail";
 import { refusedNow, reverted } from "../behaviors/refused";
 import { cellLight } from "./light";
 import { isUndoJob, journal, record } from "./journal";
+import { ledgerOn, ledgerWorld } from "./ledger-state";
 import { check, GrantStore, memoNames, PlaceBudget, type CheckOpts, type Op, type Refusal, type Verdict, type World } from "./policy";
 import type { NameAt, Pos } from "./block-rules";
 
@@ -56,6 +57,8 @@ export function worldOf(bot: Bot, _op: Op, nameAt: NameAt = nameAtOf(bot), now: 
       return z ? [z.reason] : [];
     },
     isOwn: hooks.isOwn,
+    ...ledgerWorld(),
+    bodyDug: (p, o) => o.kind === "place" && isUndoJob(o.job) && journal.latestAt(p)?.op === "dig",
     granted: (p, o) => grants.covers(p, o, now),
     budgetLeft: (job) => placeBudget.left(job, now),
     lightAt: (p) => cellLight(bot, p),
@@ -83,8 +86,10 @@ export function breakGate(bot: Bot, job: string): (block: Block) => boolean {
     let ok = memo.get(key);
     if (ok === undefined) {
       const op: Op = { kind: "dig", pos: block.position, job };
-      ok = check(op, worldOf(bot, op, names), { physical: false }).ok;
-      memo.set(key, ok);
+      const v = check(op, worldOf(bot, op, names), { physical: false });
+      ok = v.ok;
+      // a cell the ledger could not speak for is asked again: the keeper may have it by the next scan
+      if (v.ok || v.reason !== "unknown" || !ledgerOn()) memo.set(key, ok);
     }
     return ok;
   };

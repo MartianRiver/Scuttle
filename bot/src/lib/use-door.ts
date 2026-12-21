@@ -10,6 +10,7 @@ import { TaskError } from "../behaviors/fail";
 import { noteRefused } from "../behaviors/refused";
 import { feedRefusal, ownerRefusal, type MobRefusal } from "../behaviors/mob-plan";
 import { done, GateRefusal, placeBudget, worldOf } from "./gate";
+import { warmLedger } from "./ledger-state";
 import { mobState } from "./mobs";
 import { check, type Op, type UseKind } from "./policy";
 
@@ -22,6 +23,7 @@ const SETTLE_MS = 1_500; // for the server's answer to show in the world
 export async function useOnBlock(bot: Bot, click: Block, at: Vec3, kind: UseKind, item: string, job: string): Promise<string> {
   if (bot.heldItem?.name !== item) throw new TaskError("none_held", "it does not hold that in hand");
   const op: Op = { kind: "use", use: kind, pos: at, against: click.position, block: item, job };
+  await warmLedger(at);
   const verdict = check(op, worldOf(bot, op));
   if (!verdict.ok) throw new GateRefusal(verdict);
   const before = bot.blockAt(at)?.name ?? "air";

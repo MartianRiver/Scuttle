@@ -6,7 +6,7 @@
 // into C. C then has B and A over it, two blocks of room, and the floor under C must already be solid. A step into stone
 // is never dug (that wants a pickaxe): it stops before. With `through` (a depth was asked for) stone and deepslate are
 // dug like any ground, under a tunnel's tool rules, and a cave opened into is a stop.
-import { fallingWhy, fallsOver, NATURAL_STONE, isLiquid, isStandHazard, madeBlocksNear, madeInWay, safeToDig, type NameAt, type Pos } from "./dig-safety";
+import { fallingWhy, fallsOver, NATURAL_STONE, isLiquid, isStandHazard, madeBlocksNear, madeInWay, safeToDig, turnedDown, type NameAt, type Pos } from "./dig-safety";
 
 export const MAX_STEPS = 12;
 export const MAX_DEPTH_STEPS = 64; // a call that was given a depth to reach
@@ -123,7 +123,7 @@ export function planStep(g: Grid, cur: Pos, f: Facing, canBreak: (name: string) 
     }
     if (!safeToDig(p, g.name, falls ? cur : undefined, { clearFalling: falls })) {
       if (madeBlocksNear(p, g.name).length > 0) return { kind: "refused", detail: "something a player built is too close" };
-      return { kind: "blocked", detail: "it cannot see far enough ahead" };
+      return turnedDown(p, g.name, falls ? cur : undefined, { clearFalling: falls });
     }
     if (falls) return { kind: "step", dig: dig.slice(0, dig.indexOf(p) + 1), to, level, settle: p };
   }

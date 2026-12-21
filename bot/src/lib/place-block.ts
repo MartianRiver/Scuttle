@@ -4,6 +4,7 @@ import type { Bot } from "mineflayer";
 import type { Block } from "prismarine-block";
 import { Vec3 } from "vec3";
 import { done, GateRefusal, placeBudget, worldOf } from "./gate";
+import { warmLedger } from "./ledger-state";
 import { check, type CheckOpts, type Op } from "./policy";
 
 type PlaceOptions = { swingArm?: "right" | "left"; forceLook?: boolean | "ignore" };
@@ -18,6 +19,8 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 export async function placeBlock(bot: Bot, ref: Block, face: Vec3, item: string, job: string, options: PlaceOptions = {}, checks: CheckOpts = {}): Promise<void> {
   const cell = ref.position.plus(face);
   const op: Op = { kind: "place", pos: cell, against: ref.position, block: item, job };
+  const warming = warmLedger(cell);
+  if (warming) await warming; // nothing to wait for when the chunk is fresh, so the check and the placing stay in one tick
   const verdict = check(op, worldOf(bot, op), checks);
   if (!verdict.ok) throw new GateRefusal(verdict);
   const before = bot.blockAt(cell)?.name ?? "air";

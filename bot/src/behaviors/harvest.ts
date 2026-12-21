@@ -8,7 +8,7 @@ import { itemCount } from "../lib/inventory";
 import { logger } from "../lib/logger";
 import { gatherMovements, isNaturalLog, safeMovements } from "../lib/movement";
 import { setStatus } from "../lib/status";
-import { madeBlocksNear, safeToDig, type Pos } from "./dig-safety";
+import { madeBlocksNear, safeToDig, turnedDown, type Pos } from "./dig-safety";
 import { TaskError } from "./fail";
 import { collectKind, MAX_COLLECT, sameKindRun, shortWords, toolWords, trunkLogs } from "./harvest-plan";
 import { numberWords } from "./dig-down-plan";
@@ -70,7 +70,9 @@ export async function collect(bot: Bot, ctx: MineCtx, target: BlockTarget, count
 async function collectBlocks(bot: Bot, ctx: MineCtx, target: BlockTarget, count: number): Promise<{ detail?: string } | void> {
   const nameAt = nameAtOf(bot);
   if (!safeToDig(target.pos, nameAt)) {
-    throw new TaskError("refused", madeBlocksNear(target.pos, nameAt).length > 0 ? "something a player built is too close to it" : "it is not safe to dig: liquid or falling blocks next to it");
+    if (madeBlocksNear(target.pos, nameAt).length > 0) throw new TaskError("refused", "something a player built is too close to it");
+    const why = turnedDown(target.pos, nameAt);
+    throw new TaskError("refused", why.detail === "it cannot see far enough ahead" ? "it is not safe to dig: liquid or falling blocks next to it" : why.detail);
   }
   const drops = dropsOf(bot, target.name);
   const spec: MineSpec = {
@@ -145,6 +147,12 @@ async function collectBlocks(bot: Bot, ctx: MineCtx, target: BlockTarget, count:
       if (dug === 0) throw new TaskError("protected", undoneWords(1, label(target.name), bot.entity.position, refusedNow()));
       undone++;
       break;
+    }
+    // the door read the ledger fresh and turned it down: say so, not "no way to dig"
+    if (!safeToDig(pos, nameAt)) {
+      noteMade(builds, madeBlocksNear(pos, nameAt));
+      nearBuild++;
+      continue;
     }
     if (++stuck >= STUCK_CAP) break;
   }

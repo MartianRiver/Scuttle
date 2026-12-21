@@ -7,6 +7,7 @@ import type { Bot } from "mineflayer";
 import type { Entity } from "prismarine-entity";
 import { Vec3 } from "vec3";
 import { isMade, safeToDig } from "../behaviors/dig-safety";
+import { ledgerWorld } from "../lib/ledger-state";
 import { describeLevel } from "../behaviors/place";
 import { nearestRefused, refusedNow, reverted } from "../behaviors/refused";
 import { STONE_MIN_Y, STONE_RANGE } from "../behaviors/stone-plan";
@@ -124,6 +125,7 @@ function gather(v: View): RawSense {
     armor: armourPoints(worn),
     time: overworld && typeof bot.time.timeOfDay === "number" ? timeWords(bot.time.timeOfDay) : null,
     weather: weatherWords((bot as unknown as { rainState: number }).rainState ?? 0, bot.thunderState),
+    ...groundWords(feet),
     where: describeLevel(feet, base.bed[0], bot.game.dimension, overworld ? coverOver(bot, feet) : undefined),
     held: bot.heldItem?.name ?? null,
     items,
@@ -167,6 +169,14 @@ function coverOver(bot: Bot, feet: Vec3): number | undefined {
     else column.push(isMade(b.name) ? "made" : "rock");
   }
   return coverDepth(column) ?? undefined;
+}
+
+// what the ledger says of the ground under the feet, only when it is something the mind should plan round
+function groundWords(feet: Vec3): { ground?: string } {
+  const cell = ledgerWorld().ledger?.({ x: Math.floor(feet.x), y: Math.floor(feet.y), z: Math.floor(feet.z) });
+  if (!cell) return {};
+  if (!cell.known) return { ground: "it cannot tell who built here yet, so it touches nothing" };
+  return cell.old ? { ground: "old ground: players built here before the ledger, so it digs and places nothing unless someone asks" } : {};
 }
 
 // the known places with where they are, the stair only once there is one
@@ -228,6 +238,7 @@ function seenBlocks({ bot, handles, opaque, feet, eye, rel }: View): RawBlock[] 
   const listed = new Map<string, number>();
   const tested = new Map<string, number>();
   const out: RawBlock[] = [];
+  const ledger = ledgerWorld().ledger;
   for (const pos of found.sort((a, b) => a.distanceTo(feet) - b.distanceTo(feet))) {
     const block = bot.blockAt(pos, false);
     const kind = block && blockKind(block.name);
@@ -242,7 +253,10 @@ function seenBlocks({ bot, handles, opaque, feet, eye, rel }: View): RawBlock[] 
     // what it set down itself says so: a chest of its own also says what it last saw in it
     const own = journal.ownAt(pos, block.name);
     const has = own && kind === "chest" ? stashSummary(stashMemory.lookAt(spotKey(pos))) : null;
-    out.push({ handle, what: own ? `your ${block.name.replace(/_/g, " ")}` : block.name, ...(has && { has }), ...rel(centre(pos)) });
+    // with the ledger on, what it says a player placed says so
+    const cell = !own && ledger ? ledger(pos) : null;
+    const theirs = cell !== null && cell.known && cell.owner === "player";
+    out.push({ handle, what: own ? `your ${block.name.replace(/_/g, " ")}` : theirs ? `a player's ${block.name.replace(/_/g, " ")}` : block.name, ...(has && { has }), ...rel(centre(pos)) });
   }
   return out;
 }

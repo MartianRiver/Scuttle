@@ -5,6 +5,7 @@ import type { Vec3 } from "vec3";
 import { goals, type Movements } from "mineflayer-pathfinder";
 import "mineflayer-tool"; // types for bot.tool
 import { done, gateDig } from "./gate";
+import { warmLedger } from "./ledger-state";
 import { equipForBlock } from "./stacks";
 import { isPlainLogName } from "./movement";
 import type { CheckOpts, Verdict } from "./policy";
@@ -64,6 +65,7 @@ async function spareTool(bot: Bot, block: Block): Promise<void> {
 // hazard that came up since the plan; the caller turns the verdict into its own refusal. A stop that lands while
 // dig() is still turning to face the block finds no dig to abort, so the dig watches for it itself.
 export async function dig(bot: Bot, block: Block, shouldStop: () => boolean, job = "dig", opts: CheckOpts = {}): Promise<Verdict> {
+  await warmLedger(block.position);
   const verdict = gateDig(bot, block, job, opts);
   if (!verdict.ok) return verdict;
   const timer = setTimeout(() => {

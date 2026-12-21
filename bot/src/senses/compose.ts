@@ -37,6 +37,7 @@ export interface RawSense {
   time: string | null; // null away from the overworld
   weather: string;
   where: string;
+  ground?: string; // what the plugin's ledger says of the ground it stands on, when it is on and there is something to say
   held: string | null;
   items: Array<{ name: string; count: number }>;
   tools: Array<{ name: string; left: number }>;
@@ -59,6 +60,7 @@ export interface Observation {
   time?: string;
   weather: string;
   where: string;
+  ground?: string;
   in?: Standing;
   held: string | null;
   inv: Record<string, number>;
@@ -132,6 +134,7 @@ export function compose(raw: RawSense, max = OBSERVATION_MAX_CHARS): Observation
       ...(raw.time && { time: raw.time }),
       weather: raw.weather,
       where: raw.where,
+      ...(raw.ground && { ground: raw.ground }),
       ...(raw.standing && { in: raw.standing }),
       held: raw.held,
       inv: Object.fromEntries(l.inv.map((i) => [i.name, i.count])),

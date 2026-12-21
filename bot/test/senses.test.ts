@@ -193,6 +193,11 @@ function raw(over: Partial<RawSense> = {}): RawSense {
   };
 }
 
+test("the ledger's word about the ground rides along, and is absent when it has nothing to say", () => {
+  assert.equal("ground" in compose(raw()), false);
+  assert.match(compose(raw({ ground: "old ground: players built here" })).ground ?? "", /old ground/);
+});
+
 test("compose: words and handles, optional fields left out when empty", () => {
   const o = compose(raw());
   assert.deepEqual(o.near, [{ h: "e1kq", what: "cow", d: "close", dir: "east" }]);
