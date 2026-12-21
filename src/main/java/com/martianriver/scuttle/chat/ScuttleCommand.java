@@ -6,6 +6,8 @@ import com.martianriver.scuttle.agent.ScuttleAgent;
 import com.martianriver.scuttle.config.ScuttleConfig;
 import com.martianriver.scuttle.find.HunchDesk;
 import com.martianriver.scuttle.guard.FightState;
+import com.martianriver.scuttle.ledger.BlockLedger;
+import com.martianriver.scuttle.ledger.LedgerCommand;
 import com.martianriver.scuttle.safety.BudgetTracker;
 import com.martianriver.scuttle.claim.ClaimBook;
 import com.martianriver.scuttle.safety.RateLimiter;
@@ -43,13 +45,14 @@ public final class ScuttleCommand implements CommandExecutor, TabCompleter {
     private final Speech speech;
     private final EmbodimentStatus embodiment;
     private final FightState fightState;
+    private final BlockLedger ledger;
     private ScuttleConfig config;
 
     public ScuttleCommand(ScuttlePlugin plugin, ScuttleAgent agent, BudgetTracker budget,
                           RateLimiter limiter, TradeTalk trade, TradeDesk desk,
                           ClaimTalk claims, ClaimBook book,
                           HunchDesk hunches, Speech speech, EmbodimentStatus embodiment,
-                          FightState fightState, ScuttleConfig config) {
+                          FightState fightState, BlockLedger ledger, ScuttleConfig config) {
         this.plugin = plugin;
         this.agent = agent;
         this.budget = budget;
@@ -62,6 +65,7 @@ public final class ScuttleCommand implements CommandExecutor, TabCompleter {
         this.speech = speech;
         this.embodiment = embodiment;
         this.fightState = fightState;
+        this.ledger = ledger;
         this.config = config;
     }
 
@@ -99,6 +103,7 @@ public final class ScuttleCommand implements CommandExecutor, TabCompleter {
         if (first.equals("price")) return price(sender, args);
         if (first.equals("embodiment")) return embodiment(sender, args);
         if (first.equals("guard")) return guard(sender, args);
+        if (first.equals("ledger")) return ledger(sender, args);
 
         if (!(sender instanceof Player player)) {
             sender.sendMessage(Component.text("Scuttle only talks to players — it wants to know "
@@ -185,6 +190,14 @@ public final class ScuttleCommand implements CommandExecutor, TabCompleter {
         }
         String attacker = fightState.current();
         sender.sendMessage(Component.text(attacker == null ? "NONE" : "FIGHT:" + attacker));
+        return true;
+    }
+
+    /** {@code /scuttle ledger status|chunk ...} — the body reads who placed what over RCON, one JSON line a call. */
+    private boolean ledger(CommandSender sender, String[] args) {
+        if (!allowed(sender)) return true;
+        String[] rest = java.util.Arrays.copyOfRange(args, 1, args.length);
+        sender.sendMessage(Component.text(LedgerCommand.run(ledger, rest)));
         return true;
     }
 
