@@ -117,6 +117,10 @@ public final class ScuttleConfig {
     public final int guardCooldownSeconds;
     public final int guardFightTimeoutSeconds;
 
+    // ledger
+    public final boolean ledgerEnabled;
+    public final long ledgerOldGroundTicks;
+
     // persona
     public final String readingLevel;
 
@@ -226,6 +230,9 @@ public final class ScuttleConfig {
         this.guardCooldownSeconds = (int) clamp(c.getInt("guard.cooldown-seconds", 3), 1, 60);
         this.guardFightTimeoutSeconds =
                 (int) clamp(c.getInt("guard.fight-timeout-seconds", 20), 5, 600);
+
+        this.ledgerEnabled = c.getBoolean("ledger.enabled", true);
+        this.ledgerOldGroundTicks = (long) clamp(c.getLong("ledger.old-ground-ticks", 3600), 0, 1_000_000_000L);
 
         this.readingLevel = c.getString("persona.reading-level", "8-11");
 

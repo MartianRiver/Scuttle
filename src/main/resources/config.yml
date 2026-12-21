@@ -487,6 +487,20 @@ guard:
 
 
 # ---------------------------------------------------------------------------
+#  12b. LEDGER
+# ---------------------------------------------------------------------------
+# Who placed each block, kept in the chunk's own data. The body (bot/) asks for
+# it over RCON so it never digs or builds over what someone made.
+ledger:
+  enabled: true
+  # A chunk is "old ground" if players had spent this many ticks in it the first
+  # time the ledger saw it (3600 = three minutes). Blocks placed before the ledger
+  # existed aren't recorded, so old ground means "built before we were watching".
+  # Decided once per chunk and then kept.
+  old-ground-ticks: 3600
+
+
+# ---------------------------------------------------------------------------
 #  13. PERSONA
 # ---------------------------------------------------------------------------
 persona:

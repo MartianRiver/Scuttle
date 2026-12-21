@@ -17,6 +17,8 @@ import com.martianriver.scuttle.find.HunchDesk;
 import com.martianriver.scuttle.find.Sources;
 import com.martianriver.scuttle.guard.FightState;
 import com.martianriver.scuttle.guard.GuardListener;
+import com.martianriver.scuttle.ledger.BlockLedger;
+import com.martianriver.scuttle.ledger.LedgerListener;
 import com.martianriver.scuttle.lib.Log;
 import com.martianriver.scuttle.llm.OpenRouterClient;
 import com.martianriver.scuttle.log.AuditLog;
@@ -88,12 +90,18 @@ public final class ScuttlePlugin extends JavaPlugin {
     private EmbodimentStatus embodiment;
     private FightState fightState;
     private GuardListener guardListener;
+    private BlockLedger ledger;
 
     @Override
     public void onEnable() {
         Log.bind(getLogger());
         saveDefaultConfig();
         config = ScuttleConfig.load(this);
+
+        // first, and on nothing else: it has to keep working with no API key and with chat off
+        ledger = new BlockLedger(this, config);
+        ledger.start();
+        getServer().getPluginManager().registerEvents(new LedgerListener(this, ledger), this);
 
         lore = new Lore(getDataFolder().toPath(), config);
         lore.writeDefaultIfMissing();
@@ -170,7 +178,7 @@ public final class ScuttlePlugin extends JavaPlugin {
         getServer().getPluginManager().registerEvents(listener, this);
 
         command = new ScuttleCommand(this, agent, budget, limiter, tradeTalk, desk, claimTalk,
-                claimBook, hunches, speech, embodiment, fightState, config);
+                claimBook, hunches, speech, embodiment, fightState, ledger, config);
         PluginCommand scuttle = getCommand("scuttle");
         if (scuttle != null) {
             scuttle.setExecutor(command);
@@ -190,6 +198,7 @@ public final class ScuttlePlugin extends JavaPlugin {
 
     @Override
     public void onDisable() {
+        if (ledger != null) ledger.flushAll();
         if (history != null) history.forgetAll();
         if (stash != null) stash.save();
         Log.info(MODULE, "disabled");
@@ -245,6 +254,7 @@ public final class ScuttlePlugin extends JavaPlugin {
         claimBook.updateConfig(config);
         claimDesk.updateConfig(config);
         guardListener.updateConfig(config);
+        ledger.updateConfig(config);
         sources.reload();
         if (findOre != null) findOre.updateConfig(config);
         if (findPlace != null) findPlace.updateConfig(config);
